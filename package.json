@@ -1,0 +1,454 @@
+{
+  "name": "cli-agent-sessions",
+  "displayName": "CLI Agent Sessions",
+  "description": "Session manager for Claude Code & Codex CLI in VS Code: browse history, read transcripts, open projects and resume sessions in the integrated terminal. 在 VS Code 侧边栏管理 Claude Code / Codex 历史会话，一键在终端恢复。",
+  "version": "0.1.3",
+  "publisher": "thinkdream",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/type-s/cli-agent-sessions.git"
+  },
+  "homepage": "https://github.com/type-s/cli-agent-sessions#readme",
+  "bugs": {
+    "url": "https://github.com/type-s/cli-agent-sessions/issues"
+  },
+  "packageManager": "pnpm@10.26.2",
+  "icon": "resources/icon.png",
+  "galleryBanner": {
+    "color": "#1F2937",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "claude-code",
+    "claude-code-sessions",
+    "codex",
+    "codex-cli",
+    "codex-sessions",
+    "agent",
+    "agent-sessions",
+    "session",
+    "sessions",
+    "session-manager",
+    "session-history",
+    "history",
+    "history-viewer",
+    "resume",
+    "resume-session",
+    "transcript",
+    "cli",
+    "terminal",
+    "ai"
+  ],
+  "main": "./dist/extension.js",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "onView:cliAgentsSessions"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "%capability.untrustedWorkspaces.description%"
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cliAgents",
+          "title": "CLI Agent Sessions",
+          "icon": "resources/cli-agents.svg"
+        }
+      ]
+    },
+    "views": {
+      "cliAgents": [
+        {
+          "id": "cliAgentsSessions",
+          "name": "%view.sessions.name%",
+          "icon": "resources/cli-agents.svg",
+          "contextualTitle": "CLI Agent Sessions"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "cliAgents.refresh",
+        "title": "%command.refresh.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cliAgents.searchSessions",
+        "title": "%command.searchSessions.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(search)"
+      },
+      {
+        "command": "cliAgents.newSession",
+        "title": "%command.newSession.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(add)"
+      },
+      {
+        "command": "cliAgents.resumeSession",
+        "title": "%command.resumeSession.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "cliAgents.openTranscript",
+        "title": "%command.openTranscript.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "cliAgents.deleteSession",
+        "title": "%command.deleteSession.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "cliAgents.openProject",
+        "title": "%command.openProject.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "cliAgents.openProjectCurrentWindow",
+        "title": "%command.openProjectCurrentWindow.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "cliAgents.openProjectNewWindow",
+        "title": "%command.openProjectNewWindow.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "cliAgents.showMoreSessions",
+        "title": "%command.showMoreSessions.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.copySessionId",
+        "title": "%command.copySessionId.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.copyProjectPath",
+        "title": "%command.copyProjectPath.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.openSessionFile",
+        "title": "%command.openSessionFile.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "cliAgents.revealSessionFile",
+        "title": "%command.revealSessionFile.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.revealProject",
+        "title": "%command.revealProject.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.openAgentDataDir",
+        "title": "%command.openAgentDataDir.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(folder-library)"
+      },
+      {
+        "command": "cliAgents.openAgentConfig",
+        "title": "%command.openAgentConfig.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "cliAgents.openConfigFile",
+        "title": "%command.openConfigFile.title%",
+        "category": "CLI Agent Sessions"
+      },
+      {
+        "command": "cliAgents.openProjectConfig",
+        "title": "%command.openProjectConfig.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(settings-gear)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cliAgents.newSession",
+          "when": "view == cliAgentsSessions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cliAgents.searchSessions",
+          "when": "view == cliAgentsSessions",
+          "group": "navigation@2"
+        },
+        {
+          "command": "cliAgents.refresh",
+          "when": "view == cliAgentsSessions",
+          "group": "navigation@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cliAgents.showMoreSessions",
+          "when": "false"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "cliAgents.resumeSession",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "inline@1"
+        },
+        {
+          "command": "cliAgents.openTranscript",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "inline@2"
+        },
+        {
+          "command": "cliAgents.openProject",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "inline@1"
+        },
+        {
+          "command": "cliAgents.newSession",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "inline@2"
+        },
+        {
+          "command": "cliAgents.newSession",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "inline@1"
+        },
+        {
+          "command": "cliAgents.resumeSession",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "1_resume@1"
+        },
+        {
+          "command": "cliAgents.openTranscript",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "1_resume@2"
+        },
+        {
+          "command": "cliAgents.openProject",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "1_open@1"
+        },
+        {
+          "command": "cliAgents.openProjectCurrentWindow",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "1_open@2"
+        },
+        {
+          "command": "cliAgents.openProjectNewWindow",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "1_open@3"
+        },
+        {
+          "command": "cliAgents.openProjectConfig",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "1_open@4"
+        },
+        {
+          "command": "cliAgents.newSession",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "1_open@5"
+        },
+        {
+          "command": "cliAgents.revealProject",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "cliAgents.copyProjectPath",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "2_copy@2"
+        },
+        {
+          "command": "cliAgents.openProjectCurrentWindow",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "2_open@1"
+        },
+        {
+          "command": "cliAgents.openSessionFile",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "2_open@2"
+        },
+        {
+          "command": "cliAgents.revealSessionFile",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "2_open@3"
+        },
+        {
+          "command": "cliAgents.copySessionId",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "3_copy@1"
+        },
+        {
+          "command": "cliAgents.newSession",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "cliAgents.openAgentConfig",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "cliAgents.openAgentDataDir",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@3"
+        },
+        {
+          "command": "cliAgents.refresh",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@4"
+        },
+        {
+          "command": "cliAgents.openConfigFile",
+          "when": "view == cliAgentsSessions && viewItem == cliConfigFile",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "cliAgents.copyProjectPath",
+          "when": "view == cliAgentsSessions && viewItem == cliConfigFile",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "cliAgents.deleteSession",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "9_danger@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CLI Agent Sessions",
+      "properties": {
+        "cliAgents.claude.binaryPath": {
+          "type": "string",
+          "default": "claude",
+          "markdownDescription": "%config.claude.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.codex.binaryPath": {
+          "type": "string",
+          "default": "codex",
+          "markdownDescription": "%config.codex.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.claude.projectsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.claude.projectsDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.codex.sessionsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.codex.sessionsDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.claude.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.claude.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.codex.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.codex.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.maxSessionsPerProject": {
+          "type": "number",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 10000,
+          "markdownDescription": "%config.maxSessionsPerProject.markdownDescription%"
+        },
+        "cliAgents.workspace.autoExpand": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.workspace.autoExpand.description%"
+        },
+        "cliAgents.openFolder.defaultTarget": {
+          "type": "string",
+          "enum": [
+            "newWindow",
+            "currentWindow"
+          ],
+          "enumDescriptions": [
+            "%config.openFolder.defaultTarget.newWindow%",
+            "%config.openFolder.defaultTarget.currentWindow%"
+          ],
+          "default": "newWindow",
+          "description": "%config.openFolder.defaultTarget.description%"
+        },
+        "cliAgents.transcript.maxEvents": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 50,
+          "maximum": 20000,
+          "description": "%config.transcript.maxEvents.description%"
+        },
+        "cliAgents.confirmDelete": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.confirmDelete.description%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "check:l10n": "node scripts/check-l10n.mjs",
+    "selftest": "node esbuild.mjs && node dist/selftest.cjs",
+    "smoke": "node esbuild.mjs && node dist/smoke.cjs",
+    "package": "tsc --noEmit && node scripts/check-l10n.mjs && node esbuild.mjs && vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "1.93.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

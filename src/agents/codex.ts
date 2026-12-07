@@ -1,0 +1,814 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  AgentAdapter,
+  AgentOptions,
+  AgentStatus,
+  ConfigFileInfo,
+  SessionInfo,
+  TranscriptEvent,
+  TranscriptResult,
+} from '../core/types';
+import { FileCache } from '../core/cache';
+import { findExecutable } from '../core/executable';
+import { t } from '../core/i18n';
+import {
+  collapseWhitespace,
+  expandHome,
+  isControlText,
+  listFilesRecursive,
+  parseJsonLine,
+  pathExists,
+  readHeadLines,
+  readJsonlLines,
+  readTailLines,
+  shortId,
+  statSafe,
+  stripAnsi,
+  toMillis,
+  truncate,
+} from '../core/util';
+
+const HEAD_BYTES = 256 * 1024;
+const TAIL_BYTES = 96 * 1024;
+const TITLE_MAX = 120;
+const TOOL_TEXT_MAX = 8000;
+const TOOL_INPUT_MAX = 4000;
+const UUID_RE =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const STATE_DB_RE = /^state[_-]?\d*\.sqlite$/i;
+
+interface CodexFileMeta {
+  sessionId?: string;
+  cwd?: string;
+  firstUserText?: string;
+  lastTimestamp?: number;
+}
+
+interface CodexThreadRow {
+  [column: string]: unknown;
+}
+
+function getNodeSqlite(): any | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require('node:sqlite');
+    if (mod && typeof mod.DatabaseSync === 'function') return mod;
+  } catch {
+    // 当前 VS Code 运行时未内置 node:sqlite
+  }
+  return undefined;
+}
+
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const item of content) {
+    if (!item || typeof item !== 'object') continue;
+    const block = item as Record<string, any>;
+    if (block.type === 'input_image' || block.type === 'image') {
+      parts.push(t('[Image]'));
+    } else if (typeof block.text === 'string') {
+      parts.push(block.text);
+    }
+  }
+  return parts.join('\n\n');
+}
+
+function jsonText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return truncate(value, TOOL_INPUT_MAX);
+  try {
+    return truncate(JSON.stringify(value, null, 2), TOOL_INPUT_MAX);
+  } catch {
+    return truncate(String(value), TOOL_INPUT_MAX);
+  }
+}
+
+function commandText(command: unknown): string {
+  if (Array.isArray(command)) return command.map(String).join(' ');
+  if (typeof command === 'string') return command;
+  return jsonText(command);
+}
+
+function isUserMessageText(text: string): boolean {
+  return Boolean(text) && !isControlText(text);
+}
+
+function pickThreadTitle(row: CodexThreadRow): string {
+  const candidates = [
+    row.name,
+    row.title,
+    row.first_user_message,
+    row.preview,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return truncate(collapseWhitespace(candidate), TITLE_MAX);
+    }
+  }
+  return '';
+}
+
+function sessionIdFromFileName(fileName: string): string {
+  const match = UUID_RE.exec(fileName);
+  if (match) return match[0];
+  return path.basename(fileName, path.extname(fileName));
+}
+
+function codexConvertLine(obj: Record<string, any>): TranscriptEvent[] {
+  const timestamp = toMillis(obj.timestamp);
+  const type = typeof obj.type === 'string' ? obj.type : '';
+  const payload =
+    obj.payload && typeof obj.payload === 'object'
+      ? (obj.payload as Record<string, any>)
+      : obj;
+
+  if (type === 'session_meta' || type === 'turn_context') return [];
+
+  if (type === 'compacted' || type === 'context_compacted') {
+    return [
+      { kind: 'system', text: t('— Context compacted —'), timestamp },
+    ];
+  }
+
+  if (type === 'event_msg') {
+    switch (payload.type) {
+      case 'user_message': {
+        const text = contentText(payload.message);
+        return isUserMessageText(text)
+          ? [{ kind: 'user', text, timestamp }]
+          : [];
+      }
+      case 'agent_message': {
+        const text = contentText(payload.message);
+        return text ? [{ kind: 'assistant', text, timestamp }] : [];
+      }
+      case 'agent_reasoning':
+      case 'reasoning': {
+        const text =
+          typeof payload.text === 'string'
+            ? payload.text
+            : contentText(payload.summary);
+        return text ? [{ kind: 'thinking', text, timestamp }] : [];
+      }
+      case 'exec_command_begin':
+        return [
+          {
+            kind: 'tool',
+            toolName: 'shell',
+            text: commandText(payload.command),
+            timestamp,
+          },
+        ];
+      case 'exec_command_end': {
+        const output = [
+          typeof payload.stdout === 'string' ? payload.stdout : '',
+          typeof payload.stderr === 'string' ? payload.stderr : '',
+          typeof payload.output === 'string' ? payload.output : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+        const exitCode =
+          payload.exit_code ?? payload.exitCode ?? payload.status;
+        return [
+          {
+            kind: 'tool-result',
+            text: truncate(
+              stripAnsi(
+                (exitCode !== undefined && exitCode !== null
+                  ? `${t('[exit {0}]', String(exitCode))}\n`
+                  : '') + output
+              ).trim(),
+              TOOL_TEXT_MAX
+            ),
+            timestamp,
+          },
+        ];
+      }
+      case 'patch_apply_begin':
+        return [
+          {
+            kind: 'tool',
+            toolName: 'apply_patch',
+            text: jsonText(payload.changes ?? payload.patch ?? payload),
+            timestamp,
+          },
+        ];
+      case 'patch_apply_end':
+        return [
+          {
+            kind: 'tool-result',
+            text: truncate(
+              stripAnsi(
+                String(
+                  payload.stdout ??
+                    payload.stderr ??
+                    (payload.success ? t('patch applied') : '')
+                )
+              ),
+              TOOL_TEXT_MAX
+            ),
+            timestamp,
+          },
+        ];
+      case 'turn_aborted':
+        return [
+          {
+            kind: 'system',
+            text: t('— This turn was aborted —'),
+            timestamp,
+          },
+        ];
+      case 'error':
+        return [
+          {
+            kind: 'system',
+            text: t('Error: {0}', String(payload.message ?? '')),
+            timestamp,
+          },
+        ];
+      default:
+        return [];
+    }
+  }
+
+  if (type === 'response_item') {
+    switch (payload.type) {
+      case 'message': {
+        const role = payload.role;
+        const text = contentText(payload.content);
+        if (!text) return [];
+        if (role === 'user') {
+          return isUserMessageText(text)
+            ? [{ kind: 'user', text, timestamp }]
+            : [];
+        }
+        if (role === 'assistant') {
+          return [{ kind: 'assistant', text, timestamp }];
+        }
+        return [];
+      }
+      case 'function_call':
+      case 'custom_tool_call':
+        return [
+          {
+            kind: 'tool',
+            toolName:
+              typeof payload.name === 'string' ? payload.name : 'tool',
+            text: jsonText(payload.arguments ?? payload.input),
+            timestamp,
+          },
+        ];
+      case 'function_call_output':
+      case 'custom_tool_call_output':
+        return [
+          {
+            kind: 'tool-result',
+            text: truncate(
+              stripAnsi(contentText(payload.output) || jsonText(payload.output)),
+              TOOL_TEXT_MAX
+            ),
+            timestamp,
+          },
+        ];
+      case 'local_shell_call': {
+        const command =
+          payload.action?.command ?? payload.command ?? payload.action;
+        return [
+          {
+            kind: 'tool',
+            toolName: 'shell',
+            text: commandText(command),
+            timestamp,
+          },
+        ];
+      }
+      case 'web_search_call':
+        return [
+          {
+            kind: 'tool',
+            toolName: 'web_search',
+            text: jsonText(payload.action ?? payload.query ?? payload),
+            timestamp,
+          },
+        ];
+      case 'reasoning': {
+        const summary = Array.isArray(payload.summary)
+          ? payload.summary
+              .map((item: any) =>
+                typeof item === 'string' ? item : item?.text ?? ''
+              )
+              .filter(Boolean)
+              .join('\n')
+          : '';
+        const text = summary || contentText(payload.content);
+        return text ? [{ kind: 'thinking', text, timestamp }] : [];
+      }
+      default:
+        return [];
+    }
+  }
+
+  // 旧版 rollout 格式
+  if (type === 'prompt' && typeof obj.prompt === 'string') {
+    return isUserMessageText(obj.prompt)
+      ? [{ kind: 'user', text: obj.prompt, timestamp }]
+      : [];
+  }
+  if (
+    (obj.role === 'user' || obj.role === 'assistant') &&
+    obj.content !== undefined
+  ) {
+    const text = contentText(obj.content);
+    if (!text) return [];
+    if (obj.role === 'user') {
+      return isUserMessageText(text) ? [{ kind: 'user', text, timestamp }] : [];
+    }
+    return [{ kind: 'assistant', text, timestamp }];
+  }
+  if (type === 'function_call') {
+    return [
+      {
+        kind: 'tool',
+        toolName: typeof obj.name === 'string' ? obj.name : 'tool',
+        text: jsonText(obj.arguments),
+        timestamp,
+      },
+    ];
+  }
+  if (type === 'local_shell_call') {
+    return [
+      {
+        kind: 'tool',
+        toolName: 'shell',
+        text: commandText(obj.command),
+        timestamp,
+      },
+    ];
+  }
+  if (type === 'reasoning') {
+    const text =
+      typeof obj.summary === 'string' ? obj.summary : contentText(obj.summary);
+    return text ? [{ kind: 'thinking', text, timestamp }] : [];
+  }
+  if (
+    (type === 'user' || type === 'input_text') &&
+    typeof obj.content === 'string'
+  ) {
+    return isUserMessageText(obj.content)
+      ? [{ kind: 'user', text: obj.content, timestamp }]
+      : [];
+  }
+  if (
+    (type === 'assistant' || type === 'output_text') &&
+    typeof obj.content === 'string'
+  ) {
+    return [{ kind: 'assistant', text: obj.content, timestamp }];
+  }
+  return [];
+}
+
+class CodexAdapter implements AgentAdapter {
+  readonly id = 'codex' as const;
+  readonly displayName = 'Codex CLI';
+  readonly icon = 'terminal';
+
+  private readonly metaCache = new FileCache<CodexFileMeta>();
+
+  dataDir(opts: AgentOptions): string {
+    return (
+      opts.dataDirOverride || path.join(opts.homeDir, '.codex', 'sessions')
+    );
+  }
+
+  private codexHome(opts: AgentOptions): string {
+    return path.join(opts.homeDir, '.codex');
+  }
+
+  private async findStateDb(opts: AgentOptions): Promise<string | undefined> {
+    const dir = this.codexHome(opts);
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return undefined;
+    }
+    let best: { mtime: number; file: string } | undefined;
+    for (const entry of entries) {
+      if (!entry.isFile() || !STATE_DB_RE.test(entry.name)) continue;
+      const file = path.join(dir, entry.name);
+      const stat = await statSafe(file);
+      if (!stat) continue;
+      if (!best || stat.mtimeMs > best.mtime) {
+        best = { mtime: stat.mtimeMs, file };
+      }
+    }
+    return best?.file;
+  }
+
+  async detect(opts: AgentOptions): Promise<AgentStatus> {
+    const resolved = findExecutable(opts.binaryPath, opts.platform);
+    const dir = this.dataDir(opts);
+    const db = await this.findStateDb(opts);
+    return {
+      found: Boolean(resolved),
+      resolvedPath: resolved,
+      dataDir: dir,
+      dataExists: pathExists(dir) || Boolean(db),
+    };
+  }
+
+  async listConfigFiles(
+    opts: AgentOptions,
+    projectPath?: string
+  ): Promise<ConfigFileInfo[]> {
+    const codexDir = this.codexHome(opts);
+    const files: ConfigFileInfo[] = [
+      {
+        label: 'config.toml',
+        description: t('User settings'),
+        path: path.join(codexDir, 'config.toml'),
+        scope: 'user',
+        exists: false,
+      },
+      {
+        label: 'config.json',
+        description: t('User settings (legacy)'),
+        path: path.join(codexDir, 'config.json'),
+        scope: 'user',
+        exists: false,
+      },
+    ];
+    if (projectPath) {
+      files.push(
+        {
+          label: '.codex/config.toml',
+          description: t('Project settings'),
+          path: path.join(projectPath, '.codex', 'config.toml'),
+          scope: 'project',
+          exists: false,
+        },
+        {
+          label: '.codex/config.json',
+          description: t('Project settings (legacy)'),
+          path: path.join(projectPath, '.codex', 'config.json'),
+          scope: 'project',
+          exists: false,
+        }
+      );
+    }
+    for (const file of files) file.exists = pathExists(file.path);
+    return files;
+  }
+
+  private threadsFromSqlite(
+    file: string,
+    opts: AgentOptions
+  ): SessionInfo[] | undefined {
+    const sqlite = getNodeSqlite();
+    if (!sqlite) return undefined;
+    let db: any;
+    try {
+      try {
+        db = new sqlite.DatabaseSync(file, { readOnly: true });
+      } catch {
+        db = new sqlite.DatabaseSync(file);
+        try {
+          db.exec('PRAGMA query_only = ON');
+        } catch {
+          // ignore
+        }
+      }
+      const rows = db.prepare('SELECT * FROM threads').all() as CodexThreadRow[];
+      const sessions: SessionInfo[] = [];
+      const seen = new Set<string>();
+      for (const row of rows) {
+        const idRaw = row.id;
+        if (idRaw === undefined || idRaw === null) continue;
+        const id = String(idRaw);
+        if (!id || seen.has(id)) continue;
+        const archived = Number(row.archived ?? 0);
+        if (Number.isFinite(archived) && archived !== 0) continue;
+        seen.add(id);
+        const rolloutRaw =
+          typeof row.rollout_path === 'string' ? row.rollout_path : '';
+        const filePath = rolloutRaw
+          ? expandHome(rolloutRaw, opts.homeDir)
+          : '';
+        const title = pickThreadTitle(row) || shortId(id);
+        const updated =
+          toMillis(row.updated_at_ms) ??
+          toMillis(row.updated_at) ??
+          toMillis(row.created_at_ms) ??
+          toMillis(row.created_at) ??
+          0;
+        const cwd = typeof row.cwd === 'string' ? row.cwd : '';
+        sessions.push({
+          agent: 'codex',
+          id,
+          title,
+          titleSource: title === shortId(id) ? 'id' : 'history',
+          projectPath: cwd,
+          filePath,
+          lastActive: updated,
+          size: 0,
+          promptCount: 0,
+        });
+      }
+      return sessions;
+    } catch {
+      return undefined;
+    } finally {
+      try {
+        db?.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private async readFileMeta(
+    file: string,
+    stat: fs.Stats
+  ): Promise<CodexFileMeta> {
+    return this.metaCache.get(file, stat, async () => {
+      const head = await readHeadLines(file, HEAD_BYTES);
+      const tailBytes = Math.min(TAIL_BYTES, Math.max(0, stat.size - HEAD_BYTES));
+      const tail = tailBytes > 0 ? await readTailLines(file, tailBytes) : [];
+      const meta: CodexFileMeta = {};
+
+      for (const line of head) {
+        const obj = parseJsonLine(line);
+        if (!obj) continue;
+        const ts = toMillis(obj.timestamp);
+        if (ts) {
+          meta.lastTimestamp =
+            meta.lastTimestamp === undefined
+              ? ts
+              : Math.max(meta.lastTimestamp, ts);
+        }
+        const payload =
+          obj.payload && typeof obj.payload === 'object' ? obj.payload : obj;
+        if (obj.type === 'session_meta') {
+          if (typeof payload.id === 'string' && payload.id) {
+            meta.sessionId = payload.id;
+          }
+          if (typeof payload.cwd === 'string' && payload.cwd) {
+            meta.cwd = payload.cwd;
+          }
+        } else if (obj.type === 'turn_context') {
+          if (typeof payload.cwd === 'string' && payload.cwd) {
+            meta.cwd = payload.cwd;
+          }
+        } else if (!meta.firstUserText) {
+          let text = '';
+          if (obj.type === 'response_item' && payload.type === 'message') {
+            if (payload.role === 'user') text = contentText(payload.content);
+          } else if (obj.type === 'event_msg' && payload.type === 'user_message') {
+            text = contentText(payload.message);
+          } else if (obj.type === 'prompt' && typeof obj.prompt === 'string') {
+            text = obj.prompt;
+          } else if (obj.role === 'user') {
+            text = contentText(obj.content);
+          } else if (obj.type === 'user' && typeof obj.content === 'string') {
+            text = obj.content;
+          }
+          if (text && isUserMessageText(text)) {
+            meta.firstUserText = text;
+          }
+        }
+      }
+
+      for (const line of tail) {
+        const obj = parseJsonLine(line);
+        if (!obj) continue;
+        const ts = toMillis(obj.timestamp);
+        if (ts) {
+          meta.lastTimestamp =
+            meta.lastTimestamp === undefined
+              ? ts
+              : Math.max(meta.lastTimestamp, ts);
+        }
+        const payload =
+          obj.payload && typeof obj.payload === 'object' ? obj.payload : obj;
+        if (
+          obj.type === 'turn_context' &&
+          typeof payload.cwd === 'string' &&
+          payload.cwd
+        ) {
+          meta.cwd = payload.cwd;
+        }
+      }
+      return meta;
+    });
+  }
+
+  private async scanRolloutSessions(
+    opts: AgentOptions
+  ): Promise<SessionInfo[]> {
+    const root = this.dataDir(opts);
+    const files = await listFilesRecursive(
+      root,
+      6,
+      (name) => name.endsWith('.jsonl')
+    );
+    const sessions: SessionInfo[] = [];
+    const validKeys = new Set<string>();
+    for (const file of files) {
+      const stat = await statSafe(file);
+      if (!stat) continue;
+      validKeys.add(file);
+      let meta: CodexFileMeta;
+      try {
+        meta = await this.readFileMeta(file, stat);
+      } catch {
+        meta = {};
+      }
+      const id = meta.sessionId || sessionIdFromFileName(file);
+      if (!id) continue;
+      const title = meta.firstUserText
+        ? truncate(collapseWhitespace(meta.firstUserText), TITLE_MAX)
+        : shortId(id);
+      sessions.push({
+        agent: 'codex',
+        id,
+        title,
+        titleSource: meta.firstUserText ? 'prompt' : 'id',
+        projectPath: meta.cwd || '',
+        filePath: file,
+        lastActive: Math.max(stat.mtimeMs, meta.lastTimestamp ?? 0),
+        size: stat.size,
+        promptCount: 0,
+      });
+    }
+    this.metaCache.prune(validKeys);
+
+    // 同一会话可能有多份 rollout，保留最新
+    const byId = new Map<string, SessionInfo>();
+    for (const session of sessions) {
+      const existing = byId.get(session.id);
+      if (!existing || session.lastActive > existing.lastActive) {
+        byId.set(session.id, session);
+      }
+    }
+    return [...byId.values()];
+  }
+
+  async listSessions(opts: AgentOptions): Promise<SessionInfo[]> {
+    const db = await this.findStateDb(opts);
+    if (db) {
+      const fromDb = this.threadsFromSqlite(db, opts);
+      if (fromDb && fromDb.length > 0) {
+        fromDb.sort((a, b) => b.lastActive - a.lastActive);
+        return fromDb;
+      }
+    }
+    const sessions = await this.scanRolloutSessions(opts);
+    sessions.sort((a, b) => b.lastActive - a.lastActive);
+    return sessions;
+  }
+
+  private async resolveRolloutPath(
+    session: SessionInfo,
+    opts: AgentOptions
+  ): Promise<string> {
+    if (session.filePath && pathExists(session.filePath)) {
+      return session.filePath;
+    }
+    const root = this.dataDir(opts);
+    const files = await listFilesRecursive(
+      root,
+      6,
+      (name) => name.endsWith('.jsonl') && name.includes(session.id)
+    );
+    return files[0] || '';
+  }
+
+  async readTranscript(
+    session: SessionInfo,
+    opts: AgentOptions,
+    maxEvents: number
+  ): Promise<TranscriptResult> {
+    const file = await this.resolveRolloutPath(session, opts);
+    if (!file) {
+      throw new Error(
+        t(
+          'Could not find the rollout file for this Codex session. It may have been cleaned up; you can still resume the session in a terminal.'
+        )
+      );
+    }
+    const events: TranscriptEvent[] = [];
+    let total = 0;
+    let truncated = false;
+
+    const push = (event: TranscriptEvent): void => {
+      if (!event.text && !event.toolName) return;
+      const last = events[events.length - 1];
+      if (
+        last &&
+        last.kind === event.kind &&
+        last.text === event.text &&
+        Math.abs((last.timestamp ?? 0) - (event.timestamp ?? 0)) <= 10_000
+      ) {
+        // Codex 会同时写入 event_msg 与 response_item，跳过相邻重复项
+        return;
+      }
+      events.push(event);
+      total += 1;
+      if (events.length > maxEvents * 2) {
+        events.splice(0, events.length - maxEvents);
+        truncated = true;
+      }
+    };
+
+    await readJsonlLines(file, (line) => {
+      const obj = parseJsonLine(line);
+      if (!obj) return;
+      for (const event of codexConvertLine(obj)) push(event);
+    });
+
+    if (events.length > maxEvents) {
+      events.splice(0, events.length - maxEvents);
+      truncated = true;
+    }
+
+    return {
+      title: session.title,
+      events,
+      total,
+      truncated,
+    };
+  }
+
+  async deleteSession(
+    session: SessionInfo,
+    opts: AgentOptions
+  ): Promise<void> {
+    const file = await this.resolveRolloutPath(session, opts);
+    if (file) {
+      await fs.promises.rm(file, { force: true });
+      this.metaCache.delete(file);
+      // 清理空的日期目录
+      let dir = path.dirname(file);
+      const root = path.resolve(this.dataDir(opts));
+      for (let i = 0; i < 6; i += 1) {
+        try {
+          const entries = await fs.promises.readdir(dir);
+          if (entries.length > 0) break;
+          if (path.resolve(dir) === root) break;
+          await fs.promises.rmdir(dir);
+          dir = path.dirname(dir);
+        } catch {
+          break;
+        }
+      }
+    }
+    await this.removeThreadRow(session.id, opts);
+  }
+
+  private async removeThreadRow(id: string, opts: AgentOptions): Promise<void> {
+    const dbPath = await this.findStateDb(opts);
+    if (!dbPath) return;
+    const sqlite = getNodeSqlite();
+    if (!sqlite) return;
+    let db: any;
+    try {
+      db = new sqlite.DatabaseSync(dbPath);
+      db.prepare('DELETE FROM threads WHERE id = ?').run(id);
+    } catch {
+      // 数据库被占用或结构不兼容时忽略，rollout 文件已删除
+    } finally {
+      try {
+        db?.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  resumeCommand(
+    session: SessionInfo,
+    opts: AgentOptions
+  ): { command: string; args: string[] } {
+    const command = (opts.binaryPath || 'codex').trim() || 'codex';
+    return {
+      command,
+      args: ['resume', ...opts.extraArgs, session.id],
+    };
+  }
+
+  newSessionCommand(
+    opts: AgentOptions,
+    prompt?: string
+  ): { command: string; args: string[] } {
+    const command = (opts.binaryPath || 'codex').trim() || 'codex';
+    const args = [...opts.extraArgs];
+    if (prompt && prompt.trim()) args.push(prompt);
+    return { command, args };
+  }
+}
+
+export const codexAdapter: AgentAdapter = new CodexAdapter();

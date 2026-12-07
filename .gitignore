@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+*.vsix
+.vscode-test/
+*.log
+package-lock.json
+yarn.lock
+.env
+.env.*
+.DS_Store
+Thumbs.db

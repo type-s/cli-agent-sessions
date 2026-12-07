@@ -1,0 +1,164 @@
+import * as os from 'os';
+import * as vscode from 'vscode';
+import { adapters, getAdapter } from '../agents';
+import {
+  AgentAdapter,
+  AgentId,
+  AgentOptions,
+  AgentSnapshot,
+  AgentStatus,
+  ConfigFileInfo,
+  ProjectGroup,
+  SessionInfo,
+} from './types';
+import { groupSessionsByProject } from './grouping';
+import { expandHome } from './util';
+
+const SETTINGS_SECTION = 'cliAgents';
+
+export class AgentService {
+  private snapshots: AgentSnapshot[] | undefined;
+  private loading: Promise<AgentSnapshot[]> | undefined;
+
+  optionsFor(agentId: AgentId): AgentOptions {
+    const config = vscode.workspace.getConfiguration(SETTINGS_SECTION);
+    const homeDir = os.homedir();
+    const dataDirKey =
+      agentId === 'claude' ? 'claude.projectsDir' : 'codex.sessionsDir';
+    const override = expandHome(
+      String(config.get<string>(dataDirKey, '') || ''),
+      homeDir
+    );
+    const extraArgs = config.get<unknown>(`${agentId}.extraArgs`, []);
+    return {
+      homeDir,
+      platform: process.platform,
+      binaryPath: String(
+        config.get<string>(`${agentId}.binaryPath`, agentId) || agentId
+      ).trim(),
+      extraArgs: Array.isArray(extraArgs)
+        ? extraArgs.filter((item): item is string => typeof item === 'string')
+        : [],
+      dataDirOverride: override || undefined,
+      maxSessionsPerProject: Math.max(
+        1,
+        Number(config.get<number>('maxSessionsPerProject', 50)) || 50
+      ),
+    };
+  }
+
+  get maxSessionsPerProject(): number {
+    return Math.max(
+      1,
+      Number(
+        vscode.workspace
+          .getConfiguration(SETTINGS_SECTION)
+          .get<number>('maxSessionsPerProject', 50)
+      ) || 50
+    );
+  }
+
+  get transcriptMaxEvents(): number {
+    return Math.max(
+      50,
+      Number(
+        vscode.workspace
+          .getConfiguration(SETTINGS_SECTION)
+          .get<number>('transcript.maxEvents', 2000)
+      ) || 2000
+    );
+  }
+
+  get confirmDelete(): boolean {
+    return vscode.workspace
+      .getConfiguration(SETTINGS_SECTION)
+      .get<boolean>('confirmDelete', true);
+  }
+
+  get openFolderTarget(): 'newWindow' | 'currentWindow' {
+    const value = vscode.workspace
+      .getConfiguration(SETTINGS_SECTION)
+      .get<string>('openFolder.defaultTarget', 'newWindow');
+    return value === 'currentWindow' ? 'currentWindow' : 'newWindow';
+  }
+
+  invalidate(): void {
+    this.snapshots = undefined;
+  }
+
+  async getSnapshots(force = false): Promise<AgentSnapshot[]> {
+    if (force) this.snapshots = undefined;
+    if (this.snapshots) return this.snapshots;
+    if (!this.loading) {
+      this.loading = this.loadAllSnapshots().finally(() => {
+        this.loading = undefined;
+      });
+    }
+    return this.loading;
+  }
+
+  async getSnapshot(agentId: AgentId): Promise<AgentSnapshot | undefined> {
+    const snapshots = await this.getSnapshots();
+    return snapshots.find((item) => item.agent.id === agentId);
+  }
+
+  async reload(): Promise<AgentSnapshot[]> {
+    return this.getSnapshots(true);
+  }
+
+  private async loadAllSnapshots(): Promise<AgentSnapshot[]> {
+    const result = await Promise.all(
+      adapters.map((adapter) => this.loadOne(adapter))
+    );
+    this.snapshots = result;
+    return result;
+  }
+
+  private async loadOne(adapter: AgentAdapter): Promise<AgentSnapshot> {
+    const opts = this.optionsFor(adapter.id);
+    let status: AgentStatus = {
+      found: false,
+      dataDir: adapter.dataDir(opts),
+      dataExists: false,
+    };
+    let sessions: SessionInfo[] = [];
+    let configs: ConfigFileInfo[] = [];
+    let error: string | undefined;
+    try {
+      status = await adapter.detect(opts);
+      [sessions, configs] = await Promise.all([
+        adapter.listSessions(opts),
+        adapter.listConfigFiles(opts),
+      ]);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+    const projects: ProjectGroup[] = groupSessionsByProject(
+      adapter.id,
+      sessions,
+      opts.platform
+    );
+    return {
+      agent: adapter,
+      status,
+      sessions,
+      projects,
+      configs,
+      error,
+    };
+  }
+
+  async allSessions(): Promise<SessionInfo[]> {
+    const snapshots = await this.getSnapshots();
+    return snapshots.flatMap((snapshot) => snapshot.sessions);
+  }
+
+  async allProjects(): Promise<ProjectGroup[]> {
+    const snapshots = await this.getSnapshots();
+    return snapshots.flatMap((snapshot) => snapshot.projects);
+  }
+
+  adapterFor(agentId: AgentId): AgentAdapter {
+    return getAdapter(agentId);
+  }
+}

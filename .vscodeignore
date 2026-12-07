@@ -1,0 +1,14 @@
+.vscode/**
+.github/**
+src/**
+scripts/**
+node_modules/**
+out/**
+esbuild.mjs
+tsconfig.json
+.gitignore
+PUBLISHING.md
+**/*.map
+pnpm-lock.yaml
+dist/selftest.cjs
+dist/smoke.cjs
