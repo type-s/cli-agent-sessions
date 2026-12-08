@@ -60,7 +60,7 @@ function getNodeSqlite(): any | undefined {
   return undefined;
 }
 
-function contentText(content: unknown): string {
+export function contentText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   const parts: string[] = [];
@@ -76,7 +76,7 @@ function contentText(content: unknown): string {
   return parts.join('\n\n');
 }
 
-function jsonText(value: unknown): string {
+export function jsonText(value: unknown): string {
   if (value === undefined || value === null) return '';
   if (typeof value === 'string') return truncate(value, TOOL_INPUT_MAX);
   try {
@@ -111,13 +111,13 @@ function pickThreadTitle(row: CodexThreadRow): string {
   return '';
 }
 
-function sessionIdFromFileName(fileName: string): string {
+export function sessionIdFromFileName(fileName: string): string {
   const match = UUID_RE.exec(fileName);
   if (match) return match[0];
   return path.basename(fileName, path.extname(fileName));
 }
 
-function codexConvertLine(obj: Record<string, any>): TranscriptEvent[] {
+export function codexConvertLine(obj: Record<string, any>): TranscriptEvent[] {
   const timestamp = toMillis(obj.timestamp);
   const type = typeof obj.type === 'string' ? obj.type : '';
   const payload =
@@ -808,6 +808,10 @@ class CodexAdapter implements AgentAdapter {
     const args = [...opts.extraArgs];
     if (prompt && prompt.trim()) args.push(prompt);
     return { command, args };
+  }
+
+  invalidateCaches(): void {
+    this.metaCache.clear();
   }
 }
 

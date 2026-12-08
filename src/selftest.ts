@@ -9,11 +9,24 @@ import * as os from 'os';
 import * as path from 'path';
 import { claudeAdapter } from './agents/claude';
 import { codexAdapter } from './agents/codex';
+import { copilotAdapter } from './agents/copilot';
+import { geminiAdapter } from './agents/gemini';
+import { kimiAdapter } from './agents/kimi';
+import { openclaudeAdapter } from './agents/openclaude';
+import { qoderAdapter } from './agents/qoder';
+import { traeAdapter } from './agents/trae';
 import { groupSessionsByProject } from './core/grouping';
+import {
+  exportClaudeProject,
+  importProjectArchive,
+  inspectProjectArchive,
+  transferClaudeSession,
+} from './core/transfer';
 import { AgentOptions, SessionInfo } from './core/types';
 import {
   buildCommandLine,
   decodeClaudeProjectDir,
+  encodeClaudeProjectDir,
   isRelatedProjectPath,
   truncate,
 } from './core/util';
@@ -53,6 +66,69 @@ function encodeClaudeDir(dir: string): string {
 
 function kinds(session: { events: Array<{ kind: string }> }): string[] {
   return session.events.map((event) => event.kind);
+}
+
+function readJsonLines(file: string): Array<Record<string, any>> {
+  if (!fs.existsSync(file)) return [];
+  return fs
+    .readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line));
+}
+
+function transcriptValues(
+  file: string,
+  key: 'cwd' | 'sessionId'
+): string[] {
+  return readJsonLines(file)
+    .map((entry) => entry[key])
+    .filter((value): value is string => typeof value === 'string');
+}
+
+function transcriptWorkingDirectories(file: string): string[] {
+  return readJsonLines(file)
+    .map((entry) => entry.attachment?.snapshot?.workingDirectory)
+    .filter((value): value is string => typeof value === 'string');
+}
+
+function writeSession(
+  dir: string,
+  id: string,
+  cwd: string,
+  userText: string,
+  assistantText: string
+): void {
+  writeJsonl(path.join(dir, `${id}.jsonl`), [
+    {
+      type: 'attachment',
+      sessionId: id,
+      cwd,
+      timestamp: '2026-02-01T03:04:04.000Z',
+      attachment: {
+        type: 'environment',
+        snapshot: { workingDirectory: cwd },
+      },
+    },
+    {
+      type: 'user',
+      sessionId: id,
+      cwd,
+      timestamp: '2026-02-01T03:04:05.000Z',
+      origin: { kind: 'human' },
+      message: { role: 'user', content: userText },
+    },
+    {
+      type: 'assistant',
+      sessionId: id,
+      cwd,
+      timestamp: '2026-02-01T03:04:06.000Z',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: assistantText }],
+      },
+    },
+  ]);
 }
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cliselftest'));
@@ -487,6 +563,684 @@ async function testCodex(): Promise<void> {
   assertEqual(Number(remaining.n), 0, '删除 sqlite threads 行');
 }
 
+async function testTransferAndArchive(): Promise<void> {
+  console.log('• 会话目录转移与项目归档');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisetransfer'));
+  try {
+    const home = path.join(root, 'home');
+    const projectA = path.join(root, 'project-a');
+    const projectB = path.join(root, 'project-b');
+    const projectC = path.join(root, 'project-c');
+    for (const dir of [projectA, projectB, projectC]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const opts: AgentOptions = {
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'claude',
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    };
+    const projectDirA = path.join(
+      home,
+      '.claude',
+      'projects',
+      encodeClaudeProjectDir(projectA, opts.platform)
+    );
+    const id1 = 'aaaaaaaa-1111-4111-8111-111111111111';
+    const id2 = 'bbbbbbbb-2222-4222-8222-222222222222';
+    writeSession(projectDirA, id1, projectA, '第一条消息', '第一条回答');
+    writeSession(projectDirA, id2, projectA, '第二条消息', '第二条回答');
+    writeJsonl(path.join(projectDirA, id1, 'subagents', 'agent-1.jsonl'), [
+      {
+        type: 'user',
+        sessionId: id1,
+        cwd: projectA,
+        message: { role: 'user', content: '子代理一' },
+      },
+    ]);
+    writeJsonl(path.join(projectDirA, id2, 'subagents', 'agent-2.jsonl'), [
+      {
+        type: 'user',
+        sessionId: id2,
+        cwd: projectA,
+        message: { role: 'user', content: '子代理二' },
+      },
+    ]);
+    const historyFile = path.join(home, '.claude', 'history.jsonl');
+    writeJsonl(historyFile, [
+      {
+        display: '第一条消息',
+        project: projectA,
+        sessionId: id1,
+        timestamp: 1767322445000,
+      },
+      {
+        display: '第二条消息',
+        project: projectA,
+        sessionId: id2,
+        timestamp: 1767322545000,
+      },
+    ]);
+
+    let sessions = await claudeAdapter.listSessions(opts);
+    assertEqual(sessions.length, 2, '转移测试初始会话数');
+    const first = sessions.find((session) => session.id === id1);
+    const second = sessions.find((session) => session.id === id2);
+    assert(first && second, '找到转移测试会话');
+
+    // 移动：转录、子代理、history 索引一起迁移
+    const moved = await transferClaudeSession(
+      first!,
+      opts,
+      projectB,
+      'move',
+      sessions
+    );
+    assertEqual(moved.sessionId, id1, '移动保留会话 ID');
+    assertEqual(moved.sourceRemoved, true, '移动删除源文件');
+    assert(!fs.existsSync(first!.filePath), '移动后源转录不存在');
+    assert(fs.existsSync(moved.filePath), '移动后目标转录存在');
+    const projectDirB = path.dirname(moved.filePath);
+    assertEqual(
+      path.basename(projectDirB),
+      encodeClaudeProjectDir(projectB, opts.platform),
+      '目标目录按项目路径编码'
+    );
+    assert(
+      transcriptValues(moved.filePath, 'cwd').every(
+        (cwd) => cwd === projectB
+      ),
+      '移动改写转录 cwd'
+    );
+    assert(
+      transcriptWorkingDirectories(moved.filePath).every(
+        (cwd) => cwd === projectB
+      ),
+      '移动改写附件工作目录'
+    );
+    const movedSubagent = path.join(
+      projectDirB,
+      id1,
+      'subagents',
+      'agent-1.jsonl'
+    );
+    assert(fs.existsSync(movedSubagent), '子代理随会话移动');
+    assert(
+      transcriptValues(movedSubagent, 'cwd').every(
+        (cwd) => cwd === projectB
+      ),
+      '移动改写子代理 cwd'
+    );
+    let history = readJsonLines(historyFile);
+    assertEqual(
+      history.find((entry) => entry.sessionId === id1)?.project,
+      projectB,
+      '移动更新 history 索引项目'
+    );
+
+    claudeAdapter.invalidateCaches();
+    sessions = await claudeAdapter.listSessions(opts);
+    assertEqual(
+      sessions.filter((session) => session.projectPath === projectB).length,
+      1,
+      '移动后目标项目会话数'
+    );
+
+    // 复制：生成新 ID，保留源会话
+    const secondAgain = sessions.find((session) => session.id === id2);
+    assert(secondAgain, '复制前找到第二个会话');
+    const copied = await transferClaudeSession(
+      secondAgain!,
+      opts,
+      projectB,
+      'copy',
+      sessions
+    );
+    assert(copied.sessionId !== id2, '复制生成新会话 ID');
+    assert(fs.existsSync(secondAgain!.filePath), '复制保留源转录');
+    assert(fs.existsSync(copied.filePath), '复制创建目标转录');
+    assert(
+      transcriptValues(copied.filePath, 'cwd').every(
+        (cwd) => cwd === projectB
+      ),
+      '复制改写 cwd'
+    );
+    assert(
+      transcriptWorkingDirectories(copied.filePath).every(
+        (cwd) => cwd === projectB
+      ),
+      '复制改写附件工作目录'
+    );
+    assert(
+      transcriptValues(copied.filePath, 'sessionId').every(
+        (id) => id === copied.sessionId
+      ),
+      '复制改写转录 sessionId'
+    );
+    const copiedSubagent = path.join(
+      projectDirB,
+      copied.sessionId,
+      'subagents',
+      'agent-2.jsonl'
+    );
+    assert(fs.existsSync(copiedSubagent), '复制子代理文件');
+    assert(
+      transcriptValues(copiedSubagent, 'sessionId').every(
+        (id) => id === copied.sessionId
+      ),
+      '复制改写子代理 sessionId'
+    );
+    history = readJsonLines(historyFile);
+    assert(
+      history.some(
+        (entry) => entry.sessionId === id2 && entry.project === projectA
+      ),
+      '复制保留原 history 条目'
+    );
+    assert(
+      history.some(
+        (entry) =>
+          entry.sessionId === copied.sessionId && entry.project === projectB
+      ),
+      '复制追加新 history 条目'
+    );
+
+    claudeAdapter.invalidateCaches();
+    sessions = await claudeAdapter.listSessions(opts);
+    const archiveFile = path.join(root, 'project-b-history.zip');
+    const exported = await exportClaudeProject(
+      opts,
+      projectB,
+      sessions,
+      archiveFile
+    );
+    assertEqual(exported.sessions, 2, '导出目标项目会话数');
+    assert(exported.files >= 4, '导出包含转录和子代理文件');
+    assert(fs.existsSync(archiveFile), '生成项目归档文件');
+    const manifest = await inspectProjectArchive(archiveFile);
+    assertEqual(manifest.sessions.length, 2, '归档 manifest 会话数');
+    assertEqual(manifest.sourceProject, projectB, '归档记录来源项目');
+
+    // 导入到新项目：所有 ID 与本机已有会话冲突，生成新 ID
+    const imported = await importProjectArchive(
+      opts,
+      archiveFile,
+      projectC,
+      'newId',
+      sessions
+    );
+    assertEqual(imported.imported, 2, '导入会话数');
+    assertEqual(imported.skipped, 0, '导入跳过数');
+    assertEqual(imported.newSessionIds.length, 2, '导入生成新 ID 数');
+    assert(
+      imported.files >= 4,
+      '导入转录和子代理文件'
+    );
+
+    claudeAdapter.invalidateCaches();
+    let afterImport = await claudeAdapter.listSessions(opts);
+    const projectCSessions = afterImport.filter(
+      (session) => session.projectPath === projectC
+    );
+    assertEqual(projectCSessions.length, 2, '导入后目标项目会话数');
+    for (const session of projectCSessions) {
+      assert(
+        transcriptValues(session.filePath, 'cwd').every(
+          (cwd) => cwd === projectC
+        ),
+        '导入改写 cwd'
+      );
+      assert(
+        transcriptWorkingDirectories(session.filePath).every(
+          (cwd) => cwd === projectC
+        ),
+        '导入改写附件工作目录'
+      );
+      assert(
+        transcriptValues(session.filePath, 'sessionId').every(
+          (id) => id === session.id
+        ),
+        '导入改写 sessionId'
+      );
+    }
+    history = readJsonLines(historyFile);
+    for (const id of imported.newSessionIds) {
+      assert(
+        history.some(
+          (entry) => entry.sessionId === id && entry.project === projectC
+        ),
+        '导入追加 history 条目'
+      );
+    }
+
+    // 重复导入：skip 跳过全部；newId 再次生成新副本
+    const skipped = await importProjectArchive(
+      opts,
+      archiveFile,
+      projectC,
+      'skip',
+      afterImport
+    );
+    assertEqual(skipped.imported, 0, '重复导入 skip 新增数');
+    assertEqual(skipped.skipped, 2, '重复导入 skip 跳过数');
+    const duplicated = await importProjectArchive(
+      opts,
+      archiveFile,
+      projectC,
+      'newId',
+      afterImport
+    );
+    assertEqual(duplicated.imported, 2, '重复导入 newId 新增数');
+    claudeAdapter.invalidateCaches();
+    afterImport = await claudeAdapter.listSessions(opts);
+    assertEqual(
+      afterImport.filter((session) => session.projectPath === projectC).length,
+      4,
+      '重复导入后目标项目会话总数'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function testAdditionalAgents(): Promise<void> {
+  console.log('• 其他 Agent 适配器');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisextra'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'project');
+    fs.mkdirSync(project, { recursive: true });
+    const makeOptions = (binaryPath: string): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath,
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    });
+
+    // Gemini CLI
+    const geminiRoot = path.join(home, '.gemini');
+    fs.mkdirSync(path.join(geminiRoot, 'tmp', 'demo-project', 'chats'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(geminiRoot, 'projects.json'),
+      JSON.stringify({ projects: { [project]: 'demo-project' } }),
+      'utf8'
+    );
+    const geminiId = 'gemini-session-1';
+    writeJsonl(
+      path.join(
+        geminiRoot,
+        'tmp',
+        'demo-project',
+        'chats',
+        'session-2026-01-02T03-04-05-gemini.jsonl'
+      ),
+      [
+        {
+          sessionId: geminiId,
+          startTime: '2026-01-02T03:04:05.000Z',
+          lastUpdated: '2026-01-02T03:04:09.000Z',
+          kind: 'main',
+        },
+        {
+          id: 'g1',
+          timestamp: '2026-01-02T03:04:05.000Z',
+          type: 'user',
+          content: [{ text: 'Gemini 问题' }],
+        },
+        {
+          id: 'g2',
+          timestamp: '2026-01-02T03:04:06.000Z',
+          type: 'gemini',
+          content: 'Gemini 回答',
+          thoughts: [{ description: 'Gemini 思考' }],
+          toolCalls: [
+            {
+              id: 'tool-1',
+              name: 'read_file',
+              args: { path: 'a.ts' },
+              result: [
+                {
+                  functionResponse: {
+                    name: 'read_file',
+                    response: { output: 'Gemini 工具结果' },
+                  },
+                },
+              ],
+              status: 'success',
+            },
+          ],
+        },
+      ]
+    );
+    const geminiOptions = makeOptions('gemini');
+    const geminiSessions = await geminiAdapter.listSessions(geminiOptions);
+    assertEqual(geminiSessions.length, 1, 'Gemini 扫描到 1 个会话');
+    assertEqual(geminiSessions[0].id, geminiId, 'Gemini 会话 ID');
+    assertEqual(geminiSessions[0].title, 'Gemini 问题', 'Gemini 标题');
+    assertEqual(geminiSessions[0].projectPath, project, 'Gemini 项目路径');
+    const geminiTranscript = await geminiAdapter.readTranscript(
+      geminiSessions[0],
+      geminiOptions,
+      100
+    );
+    assertEqual(
+      kinds(geminiTranscript),
+      ['user', 'assistant', 'thinking', 'tool', 'tool-result'],
+      'Gemini 转录事件'
+    );
+    assert(
+      geminiTranscript.events.some(
+        (event) => event.text === 'Gemini 工具结果'
+      ),
+      'Gemini 工具结果'
+    );
+    assertEqual(
+      geminiAdapter.resumeCommand(geminiSessions[0], geminiOptions),
+      { command: 'gemini', args: ['--resume', geminiId] },
+      'Gemini resume 命令'
+    );
+
+    // GitHub Copilot CLI
+    const copilotRoot = path.join(home, '.copilot');
+    const copilotId = 'copilot-session-1';
+    const copilotDir = path.join(
+      copilotRoot,
+      'session-state',
+      copilotId
+    );
+    fs.mkdirSync(copilotDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(copilotDir, 'workspace.yaml'),
+      `id: ${copilotId}\ncwd: ${project}\nname: Copilot 标题\nupdated_at: 2026-01-02T03:04:09.000Z\n`,
+      'utf8'
+    );
+    writeJsonl(path.join(copilotDir, 'events.jsonl'), [
+      {
+        type: 'session.start',
+        data: { sessionId: copilotId, context: { cwd: project } },
+        timestamp: '2026-01-02T03:04:05.000Z',
+      },
+      {
+        type: 'user.message',
+        data: { content: 'Copilot 问题', source: 'user' },
+        timestamp: '2026-01-02T03:04:06.000Z',
+      },
+      {
+        type: 'assistant.message',
+        data: {
+          content: 'Copilot 回答',
+          toolRequests: [
+            { name: 'read_file', arguments: { path: 'a.ts' } },
+          ],
+        },
+        timestamp: '2026-01-02T03:04:07.000Z',
+      },
+      {
+        type: 'tool.execution_complete',
+        data: {
+          toolName: 'read_file',
+          result: { content: 'Copilot 工具结果' },
+        },
+        timestamp: '2026-01-02T03:04:08.000Z',
+      },
+    ]);
+    const copilotOptions = makeOptions('copilot');
+    const copilotSessions = await copilotAdapter.listSessions(
+      copilotOptions
+    );
+    assertEqual(copilotSessions.length, 1, 'Copilot 扫描到 1 个会话');
+    assertEqual(copilotSessions[0].id, copilotId, 'Copilot 会话 ID');
+    assertEqual(copilotSessions[0].title, 'Copilot 标题', 'Copilot 标题');
+    assertEqual(
+      copilotSessions[0].projectPath,
+      project,
+      'Copilot 项目路径'
+    );
+    const copilotTranscript = await copilotAdapter.readTranscript(
+      copilotSessions[0],
+      copilotOptions,
+      100
+    );
+    assertEqual(
+      kinds(copilotTranscript),
+      ['user', 'assistant', 'tool', 'tool-result'],
+      'Copilot 转录事件'
+    );
+    assertEqual(
+      copilotAdapter.resumeCommand(copilotSessions[0], copilotOptions),
+      { command: 'copilot', args: [`--resume=${copilotId}`] },
+      'Copilot resume 命令'
+    );
+
+    // OpenClaude / Qoder 使用 Claude 兼容格式
+    const openclaudeId = 'openclaude-session-1';
+    writeSession(
+      path.join(
+        home,
+        '.openclaude',
+        'projects',
+        encodeClaudeDir(project)
+      ),
+      openclaudeId,
+      project,
+      'OpenClaude 问题',
+      'OpenClaude 回答'
+    );
+    const openclaudeOptions = makeOptions('openclaude');
+    const openclaudeSessions = await openclaudeAdapter.listSessions(
+      openclaudeOptions
+    );
+    assertEqual(openclaudeSessions.length, 1, 'OpenClaude 扫描到 1 个会话');
+    assertEqual(
+      openclaudeSessions[0].title,
+      'OpenClaude 问题',
+      'OpenClaude 标题'
+    );
+    assertEqual(
+      openclaudeAdapter.resumeCommand(
+        openclaudeSessions[0],
+        openclaudeOptions
+      ),
+      { command: 'openclaude', args: ['--resume', openclaudeId] },
+      'OpenClaude resume 命令'
+    );
+
+    const qoderId = 'qoder-session-1';
+    writeSession(
+      path.join(home, '.qoder', 'projects', encodeClaudeDir(project)),
+      qoderId,
+      project,
+      'Qoder 问题',
+      'Qoder 回答'
+    );
+    const qoderOptions = makeOptions('qoder');
+    const qoderSessions = await qoderAdapter.listSessions(qoderOptions);
+    assertEqual(qoderSessions.length, 1, 'Qoder 扫描到 1 个会话');
+    assertEqual(qoderSessions[0].title, 'Qoder 问题', 'Qoder 标题');
+    assertEqual(
+      qoderAdapter.resumeCommand(qoderSessions[0], qoderOptions),
+      { command: 'qoder', args: ['-r', qoderId] },
+      'Qoder resume 命令'
+    );
+
+    // Kimi Code CLI
+    const kimiRoot = path.join(home, '.kimi-code');
+    const kimiId = 'session_kimi_1';
+    const kimiDir = path.join(
+      kimiRoot,
+      'sessions',
+      'wd_demo_1234567890ab',
+      kimiId
+    );
+    fs.mkdirSync(path.join(kimiDir, 'agents', 'main'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(kimiDir, 'state.json'),
+      JSON.stringify({
+        title: 'Kimi 标题',
+        workDir: project,
+        updatedAt: '2026-01-02T03:04:09.000Z',
+      }),
+      'utf8'
+    );
+    writeJsonl(path.join(kimiRoot, 'session_index.jsonl'), [
+      {
+        sessionId: kimiId,
+        sessionDir: kimiDir,
+        workDir: project,
+      },
+    ]);
+    writeJsonl(path.join(kimiDir, 'agents', 'main', 'wire.jsonl'), [
+      { type: 'metadata', protocol_version: '1.4' },
+      {
+        type: 'turn.prompt',
+        input: [{ type: 'text', text: 'Kimi 问题' }],
+        origin: { kind: 'user' },
+        time: 1767323045000,
+      },
+      {
+        type: 'context.append_loop_event',
+        event: {
+          type: 'content.part',
+          part: { type: 'text', text: 'Kimi ' },
+          turnId: '1',
+          step: 1,
+        },
+        time: 1767323046000,
+      },
+      {
+        type: 'context.append_loop_event',
+        event: {
+          type: 'content.part',
+          part: { type: 'text', text: '回答' },
+          turnId: '1',
+          step: 1,
+        },
+        time: 1767323046001,
+      },
+      {
+        type: 'context.append_loop_event',
+        event: {
+          type: 'tool.call',
+          toolCallId: 'tool-1',
+          name: 'read_file',
+          args: { path: 'a.ts' },
+        },
+        time: 1767323047000,
+      },
+      {
+        type: 'context.append_loop_event',
+        event: {
+          type: 'tool.result',
+          toolCallId: 'tool-1',
+          output: [{ type: 'text', text: 'Kimi 工具结果' }],
+        },
+        time: 1767323048000,
+      },
+    ]);
+    const kimiOptions = makeOptions('kimi');
+    const kimiSessions = await kimiAdapter.listSessions(kimiOptions);
+    assertEqual(kimiSessions.length, 1, 'Kimi 扫描到 1 个会话');
+    assertEqual(kimiSessions[0].title, 'Kimi 标题', 'Kimi 标题');
+    assertEqual(kimiSessions[0].projectPath, project, 'Kimi 项目路径');
+    const kimiTranscript = await kimiAdapter.readTranscript(
+      kimiSessions[0],
+      kimiOptions,
+      100
+    );
+    assertEqual(
+      kinds(kimiTranscript),
+      ['user', 'assistant', 'tool', 'tool-result'],
+      'Kimi 转录事件'
+    );
+    assertEqual(
+      kimiTranscript.events[1].text,
+      'Kimi 回答',
+      'Kimi 流式片段合并'
+    );
+    assertEqual(
+      kimiAdapter.resumeCommand(kimiSessions[0], kimiOptions),
+      { command: 'kimi', args: ['--session', kimiId] },
+      'Kimi resume 命令'
+    );
+
+    // TRAE CLI
+    const traeRoot = path.join(home, '.trae', 'cli');
+    const traeId = '55555555-5555-4555-8555-555555555555';
+    const traeFile = path.join(
+      traeRoot,
+      'sessions',
+      '2026',
+      '01',
+      '02',
+      `rollout-2026-01-02T03-04-05-${traeId}.jsonl`
+    );
+    writeJsonl(traeFile, [
+      {
+        type: 'session_meta',
+        timestamp: '2026-01-02T03:04:05.000Z',
+        payload: { id: traeId, cwd: project },
+      },
+      {
+        type: 'response_item',
+        timestamp: '2026-01-02T03:04:06.000Z',
+        payload: {
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: 'TRAE 问题' }],
+        },
+      },
+      {
+        type: 'event_msg',
+        timestamp: '2026-01-02T03:04:06.000Z',
+        payload: { type: 'user_message', message: 'TRAE 问题' },
+      },
+      {
+        type: 'response_item',
+        timestamp: '2026-01-02T03:04:07.000Z',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'TRAE 回答' }],
+        },
+      },
+      {
+        type: 'event_msg',
+        timestamp: '2026-01-02T03:04:07.000Z',
+        payload: { type: 'agent_message', message: 'TRAE 回答' },
+      },
+    ]);
+    const traeOptions = makeOptions('traex');
+    const traeSessions = await traeAdapter.listSessions(traeOptions);
+    assertEqual(traeSessions.length, 1, 'TRAE 扫描到 1 个会话');
+    assertEqual(traeSessions[0].id, traeId, 'TRAE 会话 ID');
+    assertEqual(traeSessions[0].title, 'TRAE 问题', 'TRAE 标题');
+    assertEqual(traeSessions[0].projectPath, project, 'TRAE 项目路径');
+    const traeTranscript = await traeAdapter.readTranscript(
+      traeSessions[0],
+      traeOptions,
+      100
+    );
+    assertEqual(
+      kinds(traeTranscript),
+      ['user', 'assistant'],
+      'TRAE 转录去重'
+    );
+    assertEqual(
+      traeAdapter.resumeCommand(traeSessions[0], traeOptions),
+      { command: 'traex', args: ['resume', traeId] },
+      'TRAE resume 命令'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testHelpers(): Promise<void> {
   console.log('• 通用工具');
   const winLine = buildCommandLine(
@@ -501,6 +1255,20 @@ async function testHelpers(): Promise<void> {
     'linux'
   );
   assert(posixLine.includes('it'), 'POSIX 命令转义');
+
+  assertEqual(
+    encodeClaudeProjectDir(
+      'D:\\sourcecode\\code_collection\\python\\file_check',
+      'win32'
+    ),
+    'D--sourcecode-code-collection-python-file-check',
+    'Claude 项目目录编码（Windows）'
+  );
+  assertEqual(
+    encodeClaudeProjectDir('/Users/me/my app', 'darwin'),
+    '-Users-me-my-app',
+    'Claude 项目目录编码（POSIX）'
+  );
 
   const nested = path.join(demoProject, 'packages', 'app');
   assert(
@@ -579,6 +1347,8 @@ async function main(): Promise<void> {
   try {
     await testClaude();
     await testCodex();
+    await testAdditionalAgents();
+    await testTransferAndArchive();
     await testHelpers();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);

@@ -253,6 +253,13 @@ export function isRelatedProjectPath(
  * Claude Code 把项目绝对路径编码为目录名：所有非字母数字字符替换为 `-`。
  * 例如 D:\a\b -> D--a-b，/Users/a/b -> -Users-a-b。
  */
+export function encodeClaudeProjectDir(
+  projectPath: string,
+  _platform: NodeJS.Platform = process.platform
+): string {
+  return (projectPath || '').replace(/[^A-Za-z0-9]/g, '-');
+}
+
 export function decodeClaudeProjectDir(
   dirName: string,
   platform: NodeJS.Platform = process.platform

@@ -1,8 +1,8 @@
 {
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
-  "description": "Session manager for Claude Code & Codex CLI in VS Code: browse history, read transcripts, open projects and resume sessions in the integrated terminal. 在 VS Code 侧边栏管理 Claude Code / Codex 历史会话，一键在终端恢复。",
-  "version": "0.1.3",
+  "description": "Session manager for Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Gemini、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
+  "version": "0.3.0",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -32,6 +32,16 @@
     "codex",
     "codex-cli",
     "codex-sessions",
+    "gemini",
+    "gemini-cli",
+    "copilot",
+    "copilot-cli",
+    "openclaude",
+    "qoder",
+    "kimi",
+    "kimi-code",
+    "trae",
+    "trae-cli",
     "agent",
     "agent-sessions",
     "session",
@@ -45,7 +55,11 @@
     "transcript",
     "cli",
     "terminal",
-    "ai"
+    "ai",
+    "backup",
+    "export",
+    "import",
+    "migration"
   ],
   "main": "./dist/extension.js",
   "l10n": "./l10n",
@@ -115,6 +129,30 @@
         "title": "%command.deleteSession.title%",
         "category": "CLI Agent Sessions",
         "icon": "$(trash)"
+      },
+      {
+        "command": "cliAgents.moveSessionToProject",
+        "title": "%command.moveSessionToProject.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "cliAgents.copySessionToProject",
+        "title": "%command.copySessionToProject.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(files)"
+      },
+      {
+        "command": "cliAgents.exportProjectHistory",
+        "title": "%command.exportProjectHistory.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "cliAgents.importProjectHistory",
+        "title": "%command.importProjectHistory.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(cloud-download)"
       },
       {
         "command": "cliAgents.openProject",
@@ -205,6 +243,16 @@
           "command": "cliAgents.refresh",
           "when": "view == cliAgentsSessions",
           "group": "navigation@3"
+        },
+        {
+          "command": "cliAgents.exportProjectHistory",
+          "when": "view == cliAgentsSessions",
+          "group": "transfer@1"
+        },
+        {
+          "command": "cliAgents.importProjectHistory",
+          "when": "view == cliAgentsSessions",
+          "group": "transfer@2"
         }
       ],
       "commandPalette": [
@@ -285,6 +333,11 @@
           "group": "2_copy@2"
         },
         {
+          "command": "cliAgents.exportProjectHistory",
+          "when": "view == cliAgentsSessions && viewItem == cliProject",
+          "group": "2_transfer@1"
+        },
+        {
           "command": "cliAgents.openProjectCurrentWindow",
           "when": "view == cliAgentsSessions && viewItem == cliSession",
           "group": "2_open@1"
@@ -305,6 +358,16 @@
           "group": "3_copy@1"
         },
         {
+          "command": "cliAgents.moveSessionToProject",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "2_transfer@1"
+        },
+        {
+          "command": "cliAgents.copySessionToProject",
+          "when": "view == cliAgentsSessions && viewItem == cliSession",
+          "group": "2_transfer@2"
+        },
+        {
           "command": "cliAgents.newSession",
           "when": "view == cliAgentsSessions && viewItem == cliAgent",
           "group": "1_actions@1"
@@ -323,6 +386,16 @@
           "command": "cliAgents.refresh",
           "when": "view == cliAgentsSessions && viewItem == cliAgent",
           "group": "1_actions@4"
+        },
+        {
+          "command": "cliAgents.exportProjectHistory",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@5"
+        },
+        {
+          "command": "cliAgents.importProjectHistory",
+          "when": "view == cliAgentsSessions && viewItem == cliAgent",
+          "group": "1_actions@6"
         },
         {
           "command": "cliAgents.openConfigFile",
@@ -386,6 +459,132 @@
           "markdownDescription": "%config.codex.extraArgs.markdownDescription%",
           "scope": "machine-overridable"
         },
+        "cliAgents.gemini.binaryPath": {
+          "type": "string",
+          "default": "gemini",
+          "markdownDescription": "%config.gemini.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.gemini.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.gemini.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.gemini.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.gemini.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.copilot.binaryPath": {
+          "type": "string",
+          "default": "copilot",
+          "markdownDescription": "%config.copilot.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.copilot.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.copilot.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.copilot.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.copilot.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.openclaude.binaryPath": {
+          "type": "string",
+          "default": "openclaude",
+          "markdownDescription": "%config.openclaude.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.openclaude.projectsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.openclaude.projectsDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.openclaude.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.openclaude.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.qoder.binaryPath": {
+          "type": "string",
+          "default": "qoder",
+          "markdownDescription": "%config.qoder.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.qoder.projectsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.qoder.projectsDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.qoder.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.qoder.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.kimi.binaryPath": {
+          "type": "string",
+          "default": "kimi",
+          "markdownDescription": "%config.kimi.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.kimi.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kimi.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.kimi.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.kimi.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.trae.binaryPath": {
+          "type": "string",
+          "default": "traex",
+          "markdownDescription": "%config.trae.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.trae.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.trae.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.trae.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.trae.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
         "cliAgents.maxSessionsPerProject": {
           "type": "number",
           "default": 50,
@@ -436,6 +635,7 @@
     "package": "tsc --noEmit && node scripts/check-l10n.mjs && node esbuild.mjs && vsce package --no-dependencies"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "markdown-it": "^14.1.0"
   },
   "devDependencies": {

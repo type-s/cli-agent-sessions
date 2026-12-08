@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0
+
+- 新增 Gemini CLI、GitHub Copilot CLI、OpenClaude CLI、Qoder CLI、Kimi Code CLI、TRAE CLI 适配器
+- 侧边栏现在支持 8 种 Agent：每个 Agent 独立成组，搜索、转录查看、项目打开和终端恢复共用同一套交互
+- 仅展示本机存在配置/数据目录的 Agent；未使用过的 Agent 不再出现在侧边栏
+- 为每个新增 Agent 提供 `binaryPath`、数据目录和 `extraArgs` 设置项
+- Gemini 支持 JSON/JSONL 会话、`projects.json` / `.project_root` 项目映射和工具调用解析
+- Copilot 支持 `session-state/<id>/events.jsonl` + `workspace.yaml`，并过滤系统注入与子代理消息
+- OpenClaude、Qoder 复用 Claude 兼容转录解析（Qoder 自动识别中国版目录）
+- Kimi Code 支持 `session_index.jsonl`、`state.json` 与 `wire.jsonl` 事件流（含流式片段合并、旧版 `~/.kimi` 回退）
+- TRAE 支持 Codex 兼容 rollout（`session_meta`、`response_item`、`event_msg`、`history_mutation`）
+- 新增对应中英文文案、配置说明、适配器自检与冒烟测试更新
+- README 增加功能详解、Agent 能力矩阵，以及每个 CLI 的定位、数据位置、标题规则、恢复命令、配置和限制说明
+
+## 0.2.0
+
+- 新增会话目录转移：Claude Code 会话可移动或复制到其他项目目录
+- 移动会迁移转录、子代理文件与 `history.jsonl` 索引，并改写对话中的 `cwd`
+- 复制会生成新的会话 ID，保留原会话，并同步改写转录与子代理文件中的 `sessionId`
+- 新增项目历史导入导出：将项目下的 Claude Code 会话打包为 ZIP，支持跨机器/跨系统迁移
+- 导入时自动改写 `cwd`、`sessionId` 与历史索引项目路径，可选择「生成新 ID」或「跳过已存在会话」
+- 归档导入增加格式、路径穿越、压缩包大小与解压体积校验；导出/导入失败时回滚已写入文件
+- 侧边栏项目/会话/Agent 菜单、视图溢出菜单与命令面板新增对应入口
+- 新增 `fflate` 运行时依赖（打包进 VSIX，无需额外安装）
+- 目录转移与归档暂不支持 Codex（按日期存储并由 SQLite 索引）
+- 补充中英文文案、自检与冒烟测试
+
 ## 0.1.3
 
 - 扩展正式定名 **CLI Agent Sessions**，扩展 ID 调整为 `cli-agent-sessions`

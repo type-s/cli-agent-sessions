@@ -1,7 +1,7 @@
 /**
  * 使用最小 vscode API mock 激活 dist/extension.js，验证：
  * - 激活不抛错
- * - 19 个命令全部注册
+ * - 23 个命令全部注册
  * - 树根节点、Agent 子节点、项目/会话节点可真实构建
  *
  * 运行：pnpm smoke
@@ -77,6 +77,7 @@ const vscodeMock: any = {
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   ViewColumn: { Active: -1 },
   QuickPickItemKind: { Separator: -1, Default: 0 },
+  ProgressLocation: { Notification: 15 },
   Uri: {
     file: (fsPath: string) => ({ fsPath, scheme: 'file' }),
   },
@@ -133,8 +134,11 @@ const vscodeMock: any = {
     showWarningMessage: async () => 'Run anyway',
     showErrorMessage: async () => undefined,
     showOpenDialog: async () => undefined,
+    showSaveDialog: async () => undefined,
     showInputBox: async () => undefined,
     showQuickPick: async () => undefined,
+    withProgress: async (_options: any, task: any) =>
+      task({ report: () => undefined }, { isCancellationRequested: false }),
     createQuickPick: () => {
       throw new Error('smoke test 不应打开 QuickPick');
     },
@@ -218,6 +222,10 @@ async function main(): Promise<void> {
     'cliAgents.openTranscript',
     'cliAgents.newSession',
     'cliAgents.deleteSession',
+    'cliAgents.moveSessionToProject',
+    'cliAgents.copySessionToProject',
+    'cliAgents.exportProjectHistory',
+    'cliAgents.importProjectHistory',
     'cliAgents.openProject',
     'cliAgents.openProjectCurrentWindow',
     'cliAgents.openProjectNewWindow',
@@ -238,7 +246,7 @@ async function main(): Promise<void> {
 
   const roots = (await capturedTreeProvider.getChildren()) as any[];
   assert(Array.isArray(roots), '根节点为数组');
-  assert.strictEqual(roots.length, 2, '根节点包含 Claude 与 Codex');
+  assert(roots.length > 0, '至少展示一个已配置的 Agent');
   assert.strictEqual(roots[0].toTreeItem().contextValue, 'cliAgent');
 
   let projectCount = 0;
@@ -286,15 +294,12 @@ async function main(): Promise<void> {
       chosen.projectPath,
       '终端工作目录为会话项目'
     );
-    if (chosen.agent === 'claude') {
-      assert.strictEqual(launched.command, 'claude', 'Claude 可执行命令');
-      assert.strictEqual(launched.args[0], '--resume', 'Claude resume 参数');
-      assert.strictEqual(launched.args[1], chosen.id, 'Claude 会话 ID 参数');
-    } else {
-      assert.strictEqual(launched.command, 'codex', 'Codex 可执行命令');
-      assert(launched.args.includes('resume'), 'Codex resume 子命令');
-      assert(launched.args.includes(chosen.id), 'Codex 会话 ID 参数');
-    }
+    assert(launched.command, '恢复会话使用可执行命令');
+    assert(
+      launched.args.includes(chosen.id) ||
+        launched.args.some((arg: string) => arg.includes(chosen.id)),
+      '恢复参数包含会话 ID'
+    );
 
     const openFolder = registered.get('cliAgents.openProjectCurrentWindow');
     assert(openFolder, 'openProjectCurrentWindow 命令');

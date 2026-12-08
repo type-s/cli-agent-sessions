@@ -3,8 +3,14 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentService } from '../core/agentService';
 import { t } from '../core/i18n';
-import { AgentId, ConfigFileInfo, ProjectGroup, SessionInfo } from '../core/types';
-import { formatRelativeTime } from '../core/util';
+import { ImportConflictStrategy } from '../core/transfer';
+import {
+  AgentId,
+  ConfigFileInfo,
+  ProjectGroup,
+  SessionInfo,
+} from '../core/types';
+import { formatRelativeTime, normalizePathKey } from '../core/util';
 
 interface SessionPickItem extends vscode.QuickPickItem {
   session?: SessionInfo;
@@ -133,9 +139,145 @@ export async function pickDirectory(): Promise<string | undefined> {
   return undefined;
 }
 
+export interface ProjectPathPickOptions {
+  title?: string;
+  placeHolder?: string;
+  initialPath?: string;
+  excludePath?: string;
+  includeWorkspace?: boolean;
+}
+
+/**
+ * 选择目标项目目录：已有项目、当前工作区、浏览文件系统或手动输入。
+ * 允许返回尚不存在的绝对路径，由调用方决定是否创建。
+ */
+export async function pickProjectPath(
+  service: AgentService,
+  agentId: AgentId,
+  options: ProjectPathPickOptions = {}
+): Promise<string | undefined> {
+  const excludeKey = options.excludePath
+    ? normalizePathKey(options.excludePath)
+    : '';
+  const seen = new Set<string>();
+  const items: DirectoryPickItem[] = [];
+
+  const projects = (await service.allProjects())
+    .filter((project) => project.agent === agentId && project.path)
+    .sort((a, b) => b.lastActive - a.lastActive);
+  for (const project of projects) {
+    const key = normalizePathKey(project.path);
+    if (!key || key === excludeKey || seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      label: project.label,
+      description: t('{0} sessions', project.sessions.length),
+      detail: project.path,
+      directory: project.path,
+      iconPath: vscode.ThemeIcon.Folder,
+    });
+  }
+
+  if (options.includeWorkspace !== false) {
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      const key = normalizePathKey(folder.uri.fsPath);
+      if (!key || key === excludeKey || seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        label: path.basename(folder.uri.fsPath),
+        description: t('Current workspace'),
+        detail: folder.uri.fsPath,
+        directory: folder.uri.fsPath,
+        iconPath: vscode.ThemeIcon.Folder,
+      });
+    }
+  }
+
+  items.push(
+    {
+      label: t('Choose another folder…'),
+      description: t('Browse the file system'),
+      browse: true,
+      iconPath: new vscode.ThemeIcon('folder-opened'),
+    },
+    {
+      label: t('Enter a path manually…'),
+      description: t('Enter the target project folder'),
+      manual: true,
+      iconPath: new vscode.ThemeIcon('edit'),
+    }
+  );
+
+  const picked = await vscode.window.showQuickPick(items, {
+    title: options.title,
+    placeHolder: options.placeHolder || t('Choose a project folder'),
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
+  if (!picked) return undefined;
+  if (picked.directory) return picked.directory;
+  if (picked.browse) {
+    const initial = options.initialPath;
+    const defaultUri =
+      initial && isDirectory(initial)
+        ? vscode.Uri.file(initial)
+        : vscode.workspace.workspaceFolders?.[0]?.uri;
+    const result = await vscode.window.showOpenDialog({
+      canSelectFolders: true,
+      canSelectFiles: false,
+      canSelectMany: false,
+      openLabel: t('Choose Project Folder'),
+      defaultUri,
+    });
+    return result?.[0]?.fsPath;
+  }
+  if (picked.manual) {
+    const value = await vscode.window.showInputBox({
+      prompt: t('Enter the absolute path of the target project folder'),
+      value: options.initialPath ?? '',
+      ignoreFocusOut: true,
+      validateInput: (input) => {
+        const trimmed = input.trim();
+        if (!trimmed) return t('Please enter a folder path.');
+        if (!path.isAbsolute(trimmed)) {
+          return t('Please enter an absolute path.');
+        }
+        return undefined;
+      },
+    });
+    return value?.trim();
+  }
+  return undefined;
+}
+
+export async function pickImportConflictStrategy(): Promise<
+  ImportConflictStrategy | undefined
+> {
+  const items: Array<vscode.QuickPickItem & { value: ImportConflictStrategy }> =
+    [
+      {
+        label: t('Generate new session IDs'),
+        description: t('Keep both copies when a session already exists'),
+        value: 'newId',
+      },
+      {
+        label: t('Skip existing sessions'),
+        description: t(
+          'Do not import sessions whose IDs already exist locally'
+        ),
+        value: 'skip',
+      },
+    ];
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: t('How should session ID conflicts be handled?'),
+    matchOnDescription: true,
+  });
+  return picked?.value;
+}
+
 export async function pickSession(
   service: AgentService,
-  defaultAction: 'resume' | 'transcript'
+  defaultAction: 'resume' | 'transcript' | 'transfer'
 ): Promise<PickedSessionAction | undefined> {
   const [sessions, snapshots] = await Promise.all([
     service.allSessions(),
@@ -162,6 +304,10 @@ export async function pickSession(
     iconPath: new vscode.ThemeIcon('folder-opened'),
     tooltip: t('Open Project Folder'),
   };
+  const buttons =
+    defaultAction === 'transfer'
+      ? undefined
+      : [resumeButton, transcriptButton, folderButton];
 
   const allItems: SessionPickItem[] = sessions
     .slice()
@@ -176,7 +322,7 @@ export async function pickSession(
         iconPath: new vscode.ThemeIcon(
           agentIcons.get(session.agent) || 'comment-discussion'
         ),
-        buttons: [resumeButton, transcriptButton, folderButton],
+        buttons,
         session,
         searchText: [
           session.title,
@@ -203,7 +349,9 @@ export async function pickSession(
     quickPick.title =
       defaultAction === 'resume'
         ? t('Choose a session (Enter = resume in terminal)')
-        : t('Choose a session (Enter = view transcript)');
+        : defaultAction === 'transfer'
+          ? t('Choose a session to move or copy')
+          : t('Choose a session (Enter = view transcript)');
     quickPick.placeholder = t(
       'Search session titles, project paths or session IDs'
     );
@@ -233,17 +381,24 @@ export async function pickSession(
       quickPick.title = query
         ? defaultAction === 'resume'
           ? t('{0} matching sessions (Enter to resume)', matched.length)
-          : t('{0} matching sessions (Enter to view)', matched.length)
+          : defaultAction === 'transfer'
+            ? t('{0} matching sessions (Enter to continue)', matched.length)
+            : t('{0} matching sessions (Enter to view)', matched.length)
         : defaultAction === 'resume'
           ? t('{0} sessions (Enter to resume)', allItems.length)
-          : t('{0} sessions (Enter to view)', allItems.length);
+          : defaultAction === 'transfer'
+            ? t('{0} sessions (Enter to continue)', allItems.length)
+            : t('{0} sessions (Enter to view)', allItems.length);
     };
 
     quickPick.onDidChangeValue(applyFilter);
     quickPick.onDidAccept(() => {
       const item = quickPick.selectedItems[0];
       if (!item || !item.session) return;
-      finish({ session: item.session, action: defaultAction });
+      finish({
+        session: item.session,
+        action: defaultAction === 'transfer' ? 'transcript' : defaultAction,
+      });
       quickPick.hide();
     });
     quickPick.onDidTriggerItemButton((event) => {
@@ -270,10 +425,11 @@ export async function pickSession(
 }
 
 export async function pickProject(
-  service: AgentService
+  service: AgentService,
+  filter?: (project: ProjectGroup) => boolean
 ): Promise<ProjectGroup | undefined> {
   const projects = (await service.allProjects()).filter(
-    (project) => project.path
+    (project) => project.path && (!filter || filter(project))
   );
   if (projects.length === 0) return undefined;
   const agentNames = new Map<AgentId, string>();

@@ -1,8 +1,8 @@
 # CLI Agent Sessions
 
-**Claude Code & Codex session manager for VS Code**
+**Session manager for the CLI agents you already use**
 
-Browse every Claude Code and Codex CLI conversation from the VS Code sidebar and get back to it in one click: open the project folder, start an integrated terminal in the right directory, and run `claude --resume <id>` or `codex resume <id>` — no copying IDs, no digging through JSONL files.
+Browse Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
 
 **English** · [简体中文](#简体中文)
 
@@ -19,9 +19,12 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Bilingual UI** — English and Simplified Chinese, automatically following VS Code's display language.
 - **One-click resume** — opens a terminal in the current window with the session's working directory and resumes the conversation. The same workflow as IntelliJ IDEA's **Agent Sessions**, now in VS Code.
 - **One-click open folder** — open the project in the current window or a new one.
+- **Move & copy sessions** — relocate a Claude Code conversation to another project directory, or clone it with a new session ID.
+- **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
 - **Search everything** — fuzzy search across titles, project paths and session IDs; resume, view, or open the folder directly from a result.
-- **Multi-agent by design** — adapters for Claude Code and Codex CLI; adding another agent is a single adapter implementation.
+- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE; only agents with a local config/data directory are shown.
+- **Mixed history in one tree** — each agent gets its own branch, but search, transcript viewing, project opening and resume work the same way across all of them.
 - **Local and private** — no HTTP server, no telemetry, no network requests.
 - **Always fresh** — file watchers refresh the tree when sessions change.
 
@@ -31,7 +34,8 @@ Claude Code                         installed · 12 sessions
    ├─ Fix the login redirect        5 minutes ago
    ├─ Refactor the payment module   yesterday
    └─ Show 12 more sessions…
-Codex CLI                           no CLI found · 0 sessions
+Codex CLI                           installed · 3 sessions
+Gemini CLI                          installed · 2 sessions
 Config files                        1 of 2 created
 ```
 
@@ -44,30 +48,165 @@ Config files                        1 of 2 created
 
 Sessions record their own project directory. If that directory has been moved or deleted, CLI Agent Sessions asks you to pick a working directory instead of failing silently.
 
-### Supported agents and data
+### Move sessions and import/export
 
-#### Claude Code
+Directory transfer and project archives currently apply to **Claude Code**, whose transcripts are self-contained JSONL files. Codex and the other agents use different storage/index models, so they are intentionally excluded from these operations.
 
-- Transcripts: `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl`
-- Session index: `~/.claude/history.jsonl`
-- Legacy index: `~/.claude.json` → `projects[*].history`
-- Title priority: `custom-title` (`/rename`) → `ai-title` → `summary` → first history prompt → first user message in the transcript → last prompt → short session ID
-- Project path: `cwd` from transcript events → history index → decoded directory name
-- Config files: `~/.claude/settings.json`, `settings.local.json`, project `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`
+- **Move Session to Another Project** — moves the transcript, its subagent files and matching `history.jsonl` entries, and rewrites every recorded `cwd` to the target folder. The source is removed when possible; if it cannot be removed, the target copy is kept and a warning is shown.
+- **Copy Session to Another Project** — creates a new session ID, leaves the original untouched, and rewrites `cwd` and `sessionId` in the copied transcript and subagent files.
+- **Export Project History** — writes a ZIP containing `manifest.json`, all transcripts, subagent files and the matching history index. Pick a project from its context menu or run the command from the Command Palette.
+- **Import Project History** — reads such a ZIP, asks for a local target project folder, and rewrites `cwd`, `sessionId` and history index entries to the local path. Choose whether conflicting session IDs get new IDs or are skipped.
+- The target project folder is created after confirmation if it does not exist.
+- Archives are limited to 512 MB per project. They contain the full conversation text and tool output; store and share them as sensitive data.
 
-#### Codex CLI
+### Supported CLIs at a glance
 
-- Modern index: `~/.codex/state_*.sqlite` → `threads` table (read-only via the extension host's `node:sqlite` when available)
-- Fallback: recursive scan of `~/.codex/sessions/**/*.jsonl` (`session_meta`, `turn_context`, `response_item`, `event_msg`, and legacy rollout events)
-- Titles: `name` → `title` → `first_user_message` → `preview` → first user message in the rollout
-- Transcripts deduplicate Codex's `event_msg` / `response_item` pairs automatically
-- Config files: `~/.codex/config.toml`, `config.json`, project `.codex/config.toml`, `.codex/config.json`
-- Codex `auth.json` is never read
+| CLI | Made by | Session source | Resume command |
+|---|---|---|---|
+| Claude Code | Anthropic | `~/.claude/projects` | `claude --resume <id>` |
+| Codex CLI | OpenAI | `~/.codex/sessions` + `state_*.sqlite` | `codex resume <id>` |
+| Gemini CLI | Google | `~/.gemini/tmp/*/chats` | `gemini --resume <id>` |
+| GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<id>` |
+| OpenClaude CLI | Community | `~/.openclaude/projects` | `openclaude --resume <id>` |
+| Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <id>` |
+| Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <id>` |
+| TRAE CLI | ByteDance | `~/.trae/cli/sessions` | `traex resume <id>` |
+
+### Feature guide
+
+| Feature | What it does | How to use it |
+|---|---|---|
+| **Unified session tree** | Groups every agent's sessions by project, shows session count, last activity and prompt count, and sorts by recent activity. | Open the **CLI Agent Sessions** view. |
+| **Workspace-aware view** | If the open folder has history, the matching agent and project move to the top and expand automatically. Manual collapse is remembered. | Open a project folder; no setup needed. |
+| **Search across agents** | Fuzzy search over session titles, project paths, session IDs and agent names. Each result can be resumed, opened as a transcript, or opened as a project. | View-title search icon or `CLI Agent Sessions: Search Sessions`. |
+| **Resume in terminal** | Opens an integrated terminal in the session's own working directory and runs that agent's native resume command. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
+| **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
+| **Readable transcripts** | Renders user/assistant messages, thinking, tool calls and tool results as a timeline with Markdown and collapsible tool details. Very large transcripts keep the most recent events. | Click a session. |
+| **Project navigation** | Opens the recorded project in the current window or a new one, reveals it in the OS file manager, or copies its path. | Project context menu or hover actions. |
+| **Config and data shortcuts** | Lists each agent's user-level and project-level config files and opens the agent's data directory. Missing files are shown as “not created” instead of failing. | Agent/project context menu. |
+| **Safe deletion** | Confirms before deleting, then removes the transcript plus the agent-specific subagent/index data when possible. | Session context menu → Delete. |
+| **Move, copy and archive** | Relocates or clones a Claude Code session, or exports/imports a whole Claude Code project history as a ZIP. | Session/project context menu or Command Palette. |
+| **Localized and local-first** | English and Simplified Chinese follow VS Code's display language. No HTTP server, telemetry or network requests. File watchers keep the tree fresh. | Automatic. |
+
+### Agent support matrix
+
+| Capability | Claude Code | Codex CLI | Gemini CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Move / copy session | ✓ | — | — | — | — | — | — | — |
+| ZIP export / import | ✓ | — | — | — | — | — | — | — |
+| SQLite thread index | — | ✓ | — | — | — | — | — | — |
+
+### Agent-by-agent guide
+
+#### Claude Code (Anthropic)
+
+Anthropic's terminal coding agent, and the most feature-complete adapter. It has the richest title/index handling and is the only agent that supports session relocation and project archives.
+
+- **Good for:** Claude Code users who want to find old conversations, resume them by project, or move/archive history.
+- **History:** `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl`
+- **Index:** `~/.claude/history.jsonl`; legacy `~/.claude.json` → `projects[*].history`
+- **Titles:** `custom-title` (`/rename`) → `ai-title` → `summary` → first history prompt → first transcript user message → last prompt → short session ID
+- **Project path:** transcript `cwd` / attachment working directory → history index → decoded directory name
+- **Resume:** `claude --resume <session-id>`
+- **Config:** `~/.claude/settings.json`, `settings.local.json`; project `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`
+- **Environment:** `CLAUDE_CONFIG_DIR` is honored.
+
+#### Codex CLI (OpenAI)
+
+OpenAI's terminal coding agent. Codex keeps a searchable SQLite thread table and writes date-based rollout JSONL files; the extension reads both and falls back to rollout scanning when the database is unavailable.
+
+- **Good for:** Codex users who want the same project/session tree as Claude Code, including archived or older rollouts.
+- **Index:** `~/.codex/state_*.sqlite` → `threads` table (read-only when the extension host exposes `node:sqlite`)
+- **Fallback:** recursive scan of `~/.codex/sessions/**/*.jsonl`
+- **Titles:** `name` → `title` → `first_user_message` → `preview` → first user message
+- **Transcript:** deduplicates Codex's adjacent `event_msg` / `response_item` pairs
+- **Resume:** `codex resume <session-id>`
+- **Config:** `~/.codex/config.toml`, `config.json`; project `.codex/config.toml`, `.codex/config.json`
+- **Privacy:** `auth.json` is never read.
+
+#### Gemini CLI (Google)
+
+Google's open-source terminal agent. Gemini stores chats per project and writes both legacy whole-session JSON and newer replayable JSONL mutation logs; the adapter understands both and resolves project names through `projects.json` or `.project_root`.
+
+- **Good for:** Gemini CLI users with project-scoped chats, including resumed sessions that were migrated to JSONL.
+- **History:** `~/.gemini/tmp/<project>/chats/session-*.json` / `session-*.jsonl`
+- **Project mapping:** `~/.gemini/projects.json` or `.project_root`
+- **Titles:** session `summary` → first user message → short session ID
+- **Transcript:** user/assistant text, thoughts, function calls/results, `$set` snapshots and `$rewindTo` history truncation
+- **Resume:** `gemini --resume <session-id>`
+- **Config:** `~/.gemini/settings.json`, `.env`; project `.gemini/settings.json`, `.gemini/.env`
+- **Environment:** `GEMINI_CLI_HOME` is honored.
+
+#### GitHub Copilot CLI (GitHub)
+
+GitHub's terminal Copilot. Modern sessions are append-only JSONL event streams under `session-state`, with a `workspace.yaml` metadata sidecar. The adapter filters system notifications and common subagent prompt traffic so the transcript reads like the conversation you actually had.
+
+- **Good for:** Copilot CLI users who want history, titles and workspace context without opening JSON event logs.
+- **History:** `~/.copilot/session-state/<session-id>/events.jsonl`
+- **Metadata:** `workspace.yaml` (`name`, `cwd`, `updated_at`, …)
+- **Titles:** workspace `name` / `summary` → first user message → short session ID
+- **Transcript:** user/assistant messages, reasoning text, tool requests and tool results
+- **Resume:** `copilot --resume=<session-id>`
+- **Config:** `~/.copilot/config.json`, `mcp-config.json`; project `.github/copilot-instructions.md`
+- **Environment:** `COPILOT_HOME` is honored.
+
+#### OpenClaude CLI
+
+A community, Claude Code-compatible CLI with its own `~/.openclaude` namespace. It stores transcripts using the same project/session JSONL layout as Claude Code, so the adapter can reuse the Claude-family reader while keeping OpenClaude sessions completely separate from `~/.claude`.
+
+- **Good for:** OpenClaude users who want Claude-style session history without mixing it with Claude Code.
+- **History:** `~/.openclaude/projects/<encoded-project-path>/<session-id>.jsonl`
+- **Index:** `~/.openclaude/history.jsonl` when present
+- **Resume:** `openclaude --resume <session-id>`
+- **Config:** `~/.openclaude/settings.json`, `settings.local.json`; project `.openclaude/settings.json`, `.openclaude/settings.local.json`, `.mcp.json`
+- **Environment:** `OPENCLAUDE_CONFIG_DIR` is honored; `cliAgents.openclaude.projectsDir` can point at a custom projects folder.
+
+#### Qoder CLI (Alibaba)
+
+Alibaba's Qoder coding CLI. Its CLI transcripts follow the Claude Code JSONL schema, which gives Qoder the same searchable tree and transcript experience as Claude Code. The adapter also recognizes the China edition's data directory.
+
+- **Good for:** Qoder users who want to browse and resume sessions across both the international and China editions.
+- **History:** `~/.qoder/projects/<encoded-project-path>/<session-id>.jsonl`
+- **China edition:** `~/.qoder-cn/projects` is detected automatically
+- **Resume:** `qoder -r <session-id>`
+- **Config:** `~/.qoder/settings.json`, `settings.local.json`; project `.qoder/settings.json`, `.qoder/settings.local.json`, `.mcp.json`
+- **Environment:** `QODER_CONFIG_DIR` is honored.
+
+#### Kimi Code CLI (Moonshot AI)
+
+Moonshot AI's Kimi Code CLI. Sessions are indexed in `session_index.jsonl`, metadata lives in `state.json`, and the transcript is an event-sourced `wire.jsonl` stream. The adapter folds streamed content parts into readable messages and also scans legacy `~/.kimi` data when present.
+
+- **Good for:** Kimi Code users who want a readable conversation view instead of decoding wire events.
+- **History:** `~/.kimi-code/sessions/<workspace>/<session-id>/agents/main/wire.jsonl`
+- **Index / metadata:** `~/.kimi-code/session_index.jsonl`, `state.json`
+- **Legacy:** `~/.kimi/sessions/**` is scanned when present
+- **Resume:** `kimi --session <session-id>`
+- **Config:** `~/.kimi-code/config.toml`, `tui.toml`
+- **Environment:** `KIMI_CODE_HOME` is honored.
+
+#### TRAE CLI (ByteDance)
+
+TRAE CLI 2.0 ships as `traex`, a Codex-compatible rollout-based CLI. The adapter reads its date-based rollouts, archived sessions, user prompts, agent messages, tool calls and `history_mutation` records.
+
+- **Good for:** TRAE CLI users who want the same session tree and transcript experience as Codex.
+- **History:** `~/.trae/cli/sessions/YYYY/MM/DD/rollout-*.jsonl`; archived sessions under `archived_sessions/`
+- **Titles:** first user prompt → short session ID
+- **Resume:** `traex resume <session-id>`
+- **Config:** `~/.trae/cli/config.toml`, `hooks.json`
+- **Environment:** `TRAECLI_HOME` and `TRAE_HOME` are honored.
+- **Limitation:** compressed `.jsonl.zst` rollouts are not decoded; the session can still be resumed in a terminal.
 
 ### Requirements
 
 - VS Code **1.93** or newer
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and/or Codex CLI installed and used at least once
+- One or more supported CLIs installed and used at least once. Agents without a local config/data directory are hidden instead of showing an empty branch.
 - The CLI's data directory must be readable by VS Code (local, Remote SSH, WSL, or Dev Container — whatever extension host owns the files)
 - Shell integration is recommended for the most reliable terminal resume; a text fallback is used when unavailable
 
@@ -82,7 +221,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.1.3.vsix
+code --install-extension cli-agent-sessions-0.3.0.vsix
 ```
 
 **From source**
@@ -90,23 +229,23 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.1.3.vsix
+code --install-extension cli-agent-sessions-0.3.0.vsix
 ```
 
 ### Quick start
 
 1. Click the **CLI Agent Sessions** icon in the Activity Bar. If the current workspace has session history, its project is expanded and listed first automatically.
-2. Expand **Claude Code** or **Codex CLI**, then a project.
+2. Expand an installed agent, then a project.
 3. Click a session to read its transcript; hover it and click **▶** to resume.
-4. Use the search icon in the view title, or run the session search command from the Command Palette, to search all sessions.
+4. Use the search icon in the view title, or run the session search command from the Command Palette, to search all agents' sessions.
 
 ### Sidebar actions
 
 | Node | Click | Hover action | Right-click |
 |---|---|---|---|
-| Agent | Expand | **+** launch a new session | New session, open config, open data directory, refresh |
-| Project | Expand | **folder** open project; **+** new session | Open in current/new window, project config, new session, copy path, reveal |
-| Session | Open transcript | **▶** resume in terminal; **preview** open transcript | Resume, transcript, open project, raw JSONL, copy ID, reveal, delete |
+| Agent | Expand | **+** launch a new session | New session, open config, open data directory, export/import history, refresh |
+| Project | Expand | **folder** open project; **+** new session | Open in current/new window, project config, new session, export history, copy path, reveal |
+| Session | Open transcript | **▶** resume in terminal; **preview** open transcript | Resume, transcript, open project, move/copy to another project, raw JSONL, copy ID, reveal, delete |
 | Config file | Open config | — | Open, copy path |
 
 ### Commands
@@ -121,6 +260,10 @@ All commands are available from the Command Palette. The IDs below are stable an
 | `cliAgents.resumeSession` | Resume a session in the terminal |
 | `cliAgents.openTranscript` | Open a session transcript |
 | `cliAgents.deleteSession` | Delete a session (with confirmation) |
+| `cliAgents.moveSessionToProject` | Move a Claude Code session to another project folder |
+| `cliAgents.copySessionToProject` | Copy a Claude Code session to another project folder with a new ID |
+| `cliAgents.exportProjectHistory` | Export a Claude Code project history to a ZIP archive |
+| `cliAgents.importProjectHistory` | Import a Claude Code project history ZIP archive |
 | `cliAgents.openProject` | Open a project folder (default target) |
 | `cliAgents.openProjectCurrentWindow` | Open a project folder in the current window |
 | `cliAgents.openProjectNewWindow` | Open a project folder in a new window |
@@ -154,6 +297,24 @@ Example keybinding:
 | `cliAgents.codex.sessionsDir` | `""` | Override the Codex sessions directory (default `~/.codex/sessions`) |
 | `cliAgents.claude.extraArgs` | `[]` | Extra args when resuming/starting Claude, e.g. `--dangerously-skip-permissions` (high risk) |
 | `cliAgents.codex.extraArgs` | `[]` | Extra args when resuming/starting Codex |
+| `cliAgents.gemini.binaryPath` | `gemini` | Gemini CLI command or absolute executable path |
+| `cliAgents.gemini.dataDir` | `""` | Override the Gemini data directory (default `~/.gemini`) |
+| `cliAgents.gemini.extraArgs` | `[]` | Extra args when resuming/starting Gemini |
+| `cliAgents.copilot.binaryPath` | `copilot` | GitHub Copilot CLI command or absolute executable path |
+| `cliAgents.copilot.dataDir` | `""` | Override the Copilot data directory (default `~/.copilot`) |
+| `cliAgents.copilot.extraArgs` | `[]` | Extra args when resuming/starting Copilot |
+| `cliAgents.openclaude.binaryPath` | `openclaude` | OpenClaude CLI command or absolute executable path |
+| `cliAgents.openclaude.projectsDir` | `""` | Override the OpenClaude sessions directory (default `~/.openclaude/projects`) |
+| `cliAgents.openclaude.extraArgs` | `[]` | Extra args when resuming/starting OpenClaude |
+| `cliAgents.qoder.binaryPath` | `qoder` | Qoder CLI command or absolute executable path |
+| `cliAgents.qoder.projectsDir` | `""` | Override the Qoder sessions directory (default `~/.qoder/projects`) |
+| `cliAgents.qoder.extraArgs` | `[]` | Extra args when resuming/starting Qoder |
+| `cliAgents.kimi.binaryPath` | `kimi` | Kimi Code CLI command or absolute executable path |
+| `cliAgents.kimi.dataDir` | `""` | Override the Kimi Code data directory (default `~/.kimi-code`) |
+| `cliAgents.kimi.extraArgs` | `[]` | Extra args when resuming/starting Kimi Code |
+| `cliAgents.trae.binaryPath` | `traex` | TRAE CLI command or absolute executable path |
+| `cliAgents.trae.dataDir` | `""` | Override the TRAE data directory (default `~/.trae/cli`) |
+| `cliAgents.trae.extraArgs` | `[]` | Extra args when resuming/starting TRAE |
 | `cliAgents.maxSessionsPerProject` | `50` | Sessions shown per project; search always covers everything |
 | `cliAgents.workspace.autoExpand` | `true` | Pin and auto-expand the current workspace's session history |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
@@ -163,20 +324,28 @@ Example keybinding:
 ### Privacy and safety
 
 - **No network access, no telemetry, no local HTTP server.** The extension only reads and writes agent data on disk.
-- Codex `auth.json` is never read. Claude credential files are not touched.
+- Codex `auth.json` is never read. Claude credential files and other agents' credential stores are not touched.
 - Config files are opened only when you explicitly ask for them.
 - The transcript Webview disables raw HTML and replaces images with placeholders; a strict CSP blocks external resources.
 - Deleting a session requires explicit confirmation by default. Claude deletion removes the transcript, subagent transcripts, and the `history.jsonl` index entry; Codex deletion removes the rollout and best-effort removes the `threads` row.
+- Export archives are written only to the location you choose. They contain complete transcripts and tool output, so treat them as sensitive files.
+- Imported archives are validated (format, size, path traversal, decompressed size) before anything is written.
 - `extraArgs` can pass dangerous flags (for example, skipping permission prompts). Nothing is added by default.
 
 ### Known limitations
 
 - The UI is localized for English and Simplified Chinese. Other display languages fall back to English.
+- Agents whose config/data directory does not exist are intentionally hidden. If a CLI stores data in a non-default location, set its data-directory setting.
 - Reading Codex's `state_*.sqlite` requires the extension host runtime to expose `node:sqlite`; otherwise the extension falls back to rollout JSONL scanning.
 - If Codex holds the database lock during deletion, the `threads` row may remain; the rollout file is still removed.
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
+- Gemini, Copilot, Kimi Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
 - Decoding a moved project from the encoded Claude project directory is ambiguous when the path contains hyphens; the extension asks for a working directory before resuming if the original path is missing.
-- Scheduled runs, ZIP import/export, and config editing are not included in this extension.
+- Session directory transfer and project ZIP archives support Claude Code only. Codex and the other agents have different storage/index models, so they cannot be relocated or restored this way.
+- Transfer and import rewrite transcripts and `history.jsonl`, but not the legacy `~/.claude.json` project history cache. Claude Code may keep showing the old project there until it refreshes its own state.
+- A single project archive is limited to 512 MB (compressed and uncompressed) to keep memory use bounded.
+- Scheduled runs and config editing are not included in this extension.
 
 ### Development
 
@@ -186,7 +355,7 @@ Requirements: Node.js 20+, pnpm 9+ (`corepack enable pnpm`).
 pnpm install
 pnpm typecheck    # TypeScript
 pnpm check:l10n   # verify English/Chinese runtime and manifest strings
-pnpm selftest     # synthetic Claude/Codex fixtures + read-only real data scan
+pnpm selftest     # synthetic fixtures for all adapters + read-only real data scan
 pnpm smoke        # activate the extension with a mocked VS Code host
 pnpm package      # type-check, validate l10n, bundle, and create the VSIX
 ```
@@ -197,8 +366,8 @@ Press `F5` in VS Code to launch the Extension Development Host.
 src/
   extension.ts             activation, tree view, watchers, settings
   commands.ts              command handlers and argument coercion
-  core/                    adapters contract, service, grouping, i18n, utilities
-  agents/                  Claude Code and Codex adapters
+  core/                    adapters contract, service, grouping, i18n, transfer/archive, utilities
+  agents/                  Claude-family, Codex/TRAE, Gemini, Copilot and Kimi adapters
   views/sessionsTree.ts    sidebar tree
   ui/                      terminal, actions, pickers, transcript Webview
   selftest.ts              headless adapter tests
@@ -211,7 +380,7 @@ Adding an agent: implement `AgentAdapter` (`src/core/types.ts`) and register it 
 
 ### License
 
-MIT
+MIT. Bundled third-party notices are listed in `THIRD_PARTY_NOTICES.md`.
 
 ---
 
@@ -224,11 +393,14 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **历史会话树**：Agent → 项目 → 会话，按项目聚合、按最近活动排序
 - **工作区感知**：当前打开的文件夹若有历史会话，对应项目会自动置顶并展开，直接显示当前项目的历史会话；手动折叠后会尊重你的选择
 - **中英双语 UI**：自动跟随 VS Code 显示语言，支持 English / 简体中文
-- **一键恢复**：在当前窗口打开集成终端，进入会话所属项目目录并执行恢复命令；类似 IntelliJ IDEA 的 **Agent Sessions**
+- **一键恢复**：在当前窗口打开集成终端，进入会话所属项目目录并执行该 Agent 的原生恢复命令；类似 IntelliJ IDEA 的 **Agent Sessions**
 - **一键打开目录**：在当前窗口或新窗口打开会话所属项目
+- **会话目录转移**：把 Claude Code 会话移动或复制到其他项目目录；复制会生成新的会话 ID
+- **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
 - **全文搜索**：按标题、项目路径、会话 ID 搜索；结果中可直接恢复、查看或打开目录
-- **多 Agent 架构**：内置 Claude Code、Codex CLI 适配器，新增 Agent 只需实现一个适配器
+- **多 Agent 架构**：内置 Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
+- **统一混合视图**：不同 Agent 各自成组，搜索、查看转录、打开目录和恢复会话的操作方式一致
 - **本地隐私**：无 HTTP 服务、无遥测、无网络请求
 - **自动刷新**：监听会话文件变化，树视图自动更新
 
@@ -238,7 +410,8 @@ Claude Code                         已安装 · 12 个会话
    ├─ 修复登录跳转                   5 分钟前
    ├─ 重构支付模块                   昨天
    └─ 显示其余 12 个会话…
-Codex CLI                           未找到 CLI · 0 个会话
+Codex CLI                           已安装 · 3 个会话
+Gemini CLI                          已安装 · 2 个会话
 配置文件                             1/2 已创建
 ```
 
@@ -251,30 +424,165 @@ Codex CLI                           未找到 CLI · 0 个会话
 
 每个会话都记录了自己的项目目录。如果目录已被移动或删除，扩展会提示你选择替代工作目录，而不是静默失败。
 
-### 支持的 Agent 与数据
+### 会话目录转移与导入导出
 
-#### Claude Code
+目录转移和项目归档目前面向 **Claude Code**：它的转录是自包含的 JSONL 文件。Codex 及其他 Agent 使用不同的存储/索引模型，因此不提供这两类操作。
 
-- 转录：`~/.claude/projects/<编码后的项目路径>/<会话ID>.jsonl`
-- 会话索引：`~/.claude/history.jsonl`
-- 旧版索引：`~/.claude.json` → `projects[*].history`
-- 标题优先级：`custom-title`（`/rename`）→ `ai-title` → `summary` → 历史索引首条提示 → 转录首条用户消息 → 最后一条提示 → 会话 ID 前缀
-- 项目路径：转录事件 `cwd` → 历史索引 → 解码目录名
-- 配置文件：`~/.claude/settings.json`、`settings.local.json`、项目 `.claude/settings.json`、`.claude/settings.local.json`、`.mcp.json`
+- **移动会话到其他项目**：迁移转录、子代理文件和对应的 `history.jsonl` 条目，并把对话中记录的 `cwd` 改写为目标目录。源文件会尽量删除；若删除失败则保留目标副本并给出警告
+- **复制会话到其他项目**：生成新的会话 ID，保留原会话，同时改写副本及其子代理文件中的 `cwd` 与 `sessionId`
+- **导出项目历史**：从项目右键菜单或命令面板执行，生成包含 `manifest.json`、全部转录、子代理文件和相应历史索引的 ZIP
+- **导入项目历史**：选择 ZIP 与本机目标项目目录，自动改写 `cwd`、`sessionId` 和历史索引条目；冲突时可生成新 ID 或跳过
+- 目标项目目录不存在时，确认后会自动创建
+- 单个项目归档上限为 512 MB（压缩与解压后）。归档包含完整对话与工具输出，请按敏感数据处理
 
-#### Codex CLI
+### 支持的 CLI 一览
 
-- 新版索引：`~/.codex/state_*.sqlite` 的 `threads` 表（扩展宿主支持 `node:sqlite` 时只读访问）
-- 回退：递归扫描 `~/.codex/sessions/**/*.jsonl`（`session_meta`、`turn_context`、`response_item`、`event_msg` 及旧版 rollout 事件）
-- 标题：`name` → `title` → `first_user_message` → `preview` → rollout 首条用户消息
-- 转录自动去除 `event_msg` / `response_item` 相邻重复项
-- 配置文件：`~/.codex/config.toml`、`config.json`、项目 `.codex/config.toml`、`.codex/config.json`
-- 永不读取 Codex `auth.json`
+| CLI | 厂商/来源 | 会话位置 | 恢复命令 |
+|---|---|---|---|
+| Claude Code | Anthropic | `~/.claude/projects` | `claude --resume <会话ID>` |
+| Codex CLI | OpenAI | `~/.codex/sessions` + `state_*.sqlite` | `codex resume <会话ID>` |
+| Gemini CLI | Google | `~/.gemini/tmp/*/chats` | `gemini --resume <会话ID>` |
+| GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<会话ID>` |
+| OpenClaude CLI | 社区 | `~/.openclaude/projects` | `openclaude --resume <会话ID>` |
+| Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <会话ID>` |
+| Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <会话ID>` |
+| TRAE CLI | ByteDance | `~/.trae/cli/sessions` | `traex resume <会话ID>` |
+
+### 功能详解
+
+| 功能 | 具体能力 | 使用方式 |
+|---|---|---|
+| **统一会话树** | 按 Agent → 项目 → 会话组织，显示会话数、最后活动和提示词数量，并按最近活动排序。 | 打开 **CLI Agent Sessions** 视图。 |
+| **工作区感知** | 当前打开的目录有历史会话时，对应 Agent/项目自动置顶并展开；手动折叠后保持折叠。 | 打开项目目录即可，无需配置。 |
+| **跨 Agent 搜索** | 按会话标题、项目路径、会话 ID、Agent 名称模糊搜索；结果中可直接恢复、查看转录或打开目录。 | 视图标题搜索图标，或命令 `CLI Agent Sessions: 搜索历史会话`。 |
+| **终端恢复** | 在会话自己的项目目录创建集成终端，执行该 Agent 的原生恢复命令；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
+| **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
+| **转录详情** | 以时间线展示用户/助手消息、思考过程、工具调用和工具结果，支持 Markdown 与可折叠工具详情；超大转录保留最近事件。 | 单击会话。 |
+| **项目导航** | 在当前窗口或新窗口打开会话记录的项目，在系统文件管理器中显示，或复制项目路径。 | 项目右键菜单或悬停操作。 |
+| **配置与数据入口** | 列出各 Agent 的用户级/项目级配置文件，打开数据目录；未创建的文件显示为「未创建」而不是报错。 | Agent/项目右键菜单。 |
+| **安全删除** | 删除前确认，随后删除转录及该 Agent 对应的子代理/索引数据（能清理时）。 | 会话右键菜单 → 删除。 |
+| **移动、复制与归档** | 移动/复制 Claude Code 会话，或将整个 Claude Code 项目历史导出为 ZIP 并在另一台机器导入。 | 会话/项目右键菜单或命令面板。 |
+| **本地化与隐私** | English / 简体中文自动跟随 VS Code；无 HTTP 服务、无遥测、无网络请求；文件监听自动刷新。 | 自动生效。 |
+
+### Agent 能力矩阵
+
+| 能力 | Claude Code | Codex CLI | Gemini CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 移动 / 复制会话 | ✓ | — | — | — | — | — | — | — |
+| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — |
+| SQLite 线程索引 | — | ✓ | — | — | — | — | — | — |
+
+### 各 Agent 详细介绍
+
+#### Claude Code（Anthropic）
+
+Anthropic 的终端编码 Agent，也是功能最完整的适配器：标题/索引解析最丰富，并且是唯一支持会话迁移和项目归档的 Agent。
+
+- **适合：** 需要查找旧会话、按项目恢复，或迁移/备份历史的 Claude Code 用户。
+- **转录：** `~/.claude/projects/<编码后的项目路径>/<会话ID>.jsonl`
+- **索引：** `~/.claude/history.jsonl`；旧版 `~/.claude.json` → `projects[*].history`
+- **标题：** `custom-title`（`/rename`）→ `ai-title` → `summary` → 历史索引首条提示 → 转录首条用户消息 → 最后一条提示 → 会话 ID 前缀
+- **项目路径：** 转录 `cwd` / 附件工作目录 → 历史索引 → 解码目录名
+- **恢复：** `claude --resume <会话ID>`
+- **配置：** `~/.claude/settings.json`、`settings.local.json`；项目 `.claude/settings.json`、`.claude/settings.local.json`、`.mcp.json`
+- **环境变量：** 支持 `CLAUDE_CONFIG_DIR`。
+
+#### Codex CLI（OpenAI）
+
+OpenAI 的终端编码 Agent。Codex 使用 SQLite `threads` 表做索引，同时按日期写入 rollout JSONL；扩展优先读取数据库，不可用时自动回退到 rollout 扫描。
+
+- **适合：** 希望像 Claude Code 一样按项目浏览/恢复 Codex 会话的用户，包括较旧的 rollout。
+- **索引：** `~/.codex/state_*.sqlite` 的 `threads` 表（扩展宿主支持 `node:sqlite` 时只读访问）
+- **回退：** 递归扫描 `~/.codex/sessions/**/*.jsonl`
+- **标题：** `name` → `title` → `first_user_message` → `preview` → rollout 首条用户消息
+- **转录：** 自动去除 Codex 相邻的 `event_msg` / `response_item` 重复项
+- **恢复：** `codex resume <会话ID>`
+- **配置：** `~/.codex/config.toml`、`config.json`；项目 `.codex/config.toml`、`.codex/config.json`
+- **隐私：** 永不读取 `auth.json`。
+
+#### Gemini CLI（Google）
+
+Google 的开源终端 Agent。Gemini 按项目保存聊天，同时存在旧版整包 JSON 和新版可回放 JSONL 变更日志；适配器兼容两种格式，并通过 `projects.json` 或 `.project_root` 还原项目路径。
+
+- **适合：** 使用项目级聊天记录的 Gemini CLI 用户，包括已迁移为 JSONL 的恢复会话。
+- **会话：** `~/.gemini/tmp/<项目>/chats/session-*.json` / `session-*.jsonl`
+- **项目映射：** `~/.gemini/projects.json` 或 `.project_root`
+- **标题：** 会话 `summary` → 首条用户消息 → 会话 ID 前缀
+- **转录：** 用户/助手文本、thoughts、function call/result，并处理 `$set` 快照和 `$rewindTo` 历史截断
+- **恢复：** `gemini --resume <会话ID>`
+- **配置：** `~/.gemini/settings.json`、`.env`；项目 `.gemini/settings.json`、`.gemini/.env`
+- **环境变量：** 支持 `GEMINI_CLI_HOME`。
+
+#### GitHub Copilot CLI（GitHub）
+
+GitHub 的终端 Copilot。新版会话是 `session-state` 下的追加式 JSONL 事件流，旁边有 `workspace.yaml` 元数据；适配器会过滤系统通知和常见的子代理提示流量，让转录更接近真实对话。
+
+- **适合：** 希望不打开 JSON 事件日志就能查看 Copilot 历史、标题和工作区上下文的用户。
+- **会话：** `~/.copilot/session-state/<会话ID>/events.jsonl`
+- **元数据：** `workspace.yaml`（`name`、`cwd`、`updated_at` 等）
+- **标题：** workspace `name` / `summary` → 首条用户消息 → 会话 ID 前缀
+- **转录：** 用户/助手消息、reasoning、工具请求和工具结果
+- **恢复：** `copilot --resume=<会话ID>`
+- **配置：** `~/.copilot/config.json`、`mcp-config.json`；项目 `.github/copilot-instructions.md`
+- **环境变量：** 支持 `COPILOT_HOME`。
+
+#### OpenClaude CLI
+
+一个社区维护、兼容 Claude Code 的 CLI，使用独立的 `~/.openclaude` 命名空间。它采用与 Claude Code 相同的项目/会话 JSONL 布局，因此复用 Claude 系读取逻辑，但 OpenClaude 会话与 `~/.claude` 完全隔离。
+
+- **适合：** 希望使用 Claude 风格会话树，但不与 Claude Code 历史混在一起的 OpenClaude 用户。
+- **会话：** `~/.openclaude/projects/<编码后的项目路径>/<会话ID>.jsonl`
+- **索引：** 存在时读取 `~/.openclaude/history.jsonl`
+- **恢复：** `openclaude --resume <会话ID>`
+- **配置：** `~/.openclaude/settings.json`、`settings.local.json`；项目 `.openclaude/settings.json`、`.openclaude/settings.local.json`、`.mcp.json`
+- **环境变量：** 支持 `OPENCLAUDE_CONFIG_DIR`；也可用 `cliAgents.openclaude.projectsDir` 指向自定义目录。
+
+#### Qoder CLI（Alibaba）
+
+Alibaba 的 Qoder 编码 CLI。其 CLI 转录遵循 Claude Code JSONL 结构，因此可以复用同样的搜索、项目分组和转录体验；适配器同时识别中国版数据目录。
+
+- **适合：** 同时使用 Qoder 国际版/中国版，希望统一浏览和恢复会话的用户。
+- **会话：** `~/.qoder/projects/<编码后的项目路径>/<会话ID>.jsonl`
+- **中国版：** 自动识别 `~/.qoder-cn/projects`
+- **恢复：** `qoder -r <会话ID>`
+- **配置：** `~/.qoder/settings.json`、`settings.local.json`；项目 `.qoder/settings.json`、`.qoder/settings.local.json`、`.mcp.json`
+- **环境变量：** 支持 `QODER_CONFIG_DIR`。
+
+#### Kimi Code CLI（Moonshot AI）
+
+Moonshot AI 的 Kimi Code CLI。会话通过 `session_index.jsonl` 建立索引，元数据在 `state.json`，转录是事件式的 `wire.jsonl` 流；适配器会把流式内容片段合并成可读消息，并在存在时扫描旧版 `~/.kimi` 数据。
+
+- **适合：** 希望直接阅读 Kimi Code 对话，而不必解析 wire 事件的用户。
+- **会话：** `~/.kimi-code/sessions/<工作区>/<会话ID>/agents/main/wire.jsonl`
+- **索引/元数据：** `~/.kimi-code/session_index.jsonl`、`state.json`
+- **旧版：** 存在时扫描 `~/.kimi/sessions/**`
+- **恢复：** `kimi --session <会话ID>`
+- **配置：** `~/.kimi-code/config.toml`、`tui.toml`
+- **环境变量：** 支持 `KIMI_CODE_HOME`。
+
+#### TRAE CLI（ByteDance）
+
+TRAE CLI 2.0 以 `traex` 命令发布，是基于 Codex rollout 的 CLI。适配器读取按日期存储的 rollout、归档会话、用户提示、Agent 消息、工具调用和 `history_mutation` 记录。
+
+- **适合：** 希望获得与 Codex 类似的会话树和转录体验的 TRAE CLI 用户。
+- **会话：** `~/.trae/cli/sessions/YYYY/MM/DD/rollout-*.jsonl`；归档会话在 `archived_sessions/`
+- **标题：** 首条用户提示 → 会话 ID 前缀
+- **恢复：** `traex resume <会话ID>`
+- **配置：** `~/.trae/cli/config.toml`、`hooks.json`
+- **环境变量：** 支持 `TRAECLI_HOME`、`TRAE_HOME`
+- **限制：** 压缩的 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话。
 
 ### 环境要求
 
 - VS Code **1.93** 或更高版本
-- 已安装并使用过 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 和/或 Codex CLI
+- 已安装并使用过任意一个受支持的 CLI；本机没有配置/数据目录的 Agent 会自动隐藏，不会显示空分组
 - Agent 的数据目录必须可被 VS Code 扩展宿主读取（本地、Remote SSH、WSL、Dev Container 均可）
 - 推荐启用终端 Shell Integration；不可用时自动退回文本方式
 
@@ -289,7 +597,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.1.3.vsix
+code --install-extension cli-agent-sessions-0.3.0.vsix
 ```
 
 **从源码构建**
@@ -297,23 +605,23 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.1.3.vsix
+code --install-extension cli-agent-sessions-0.3.0.vsix
 ```
 
 ### 快速开始
 
 1. 点击活动栏中的 **CLI Agent Sessions** 图标。当前工作区若有会话历史，对应项目会自动展开并排在最前
-2. 展开 **Claude Code** 或 **Codex CLI**，再展开项目
+2. 展开任意已安装的 Agent，再展开项目
 3. 单击会话查看转录；悬停并点击 **▶** 在终端恢复
-4. 点击视图标题栏的搜索图标，或在命令面板执行 `CLI Agent Sessions: 搜索历史会话`，搜索全部会话
+4. 点击视图标题栏的搜索图标，或在命令面板执行 `CLI Agent Sessions: 搜索历史会话`，搜索全部 Agent 的会话
 
 ### 侧边栏操作
 
 | 节点 | 单击 | 悬停操作 | 右键菜单 |
 |---|---|---|---|
-| Agent | 展开 | **+** 启动新会话 | 新会话、打开配置、打开数据目录、刷新 |
-| 项目 | 展开 | **文件夹** 打开项目；**+** 启动新会话 | 当前/新窗口打开、项目配置、新会话、复制路径、资源管理器显示 |
-| 会话 | 打开转录 | **▶** 在终端恢复；**预览** 打开转录 | 恢复、查看、打开项目、原始 JSONL、复制 ID、资源管理器显示、删除 |
+| Agent | 展开 | **+** 启动新会话 | 新会话、打开配置、打开数据目录、导入/导出历史、刷新 |
+| 项目 | 展开 | **文件夹** 打开项目；**+** 启动新会话 | 当前/新窗口打开、项目配置、新会话、导出历史、复制路径、资源管理器显示 |
+| 会话 | 打开转录 | **▶** 在终端恢复；**预览** 打开转录 | 恢复、查看、打开项目、移动/复制到其他项目、原始 JSONL、复制 ID、资源管理器显示、删除 |
 | 配置文件 | 打开配置 | — | 打开、复制路径 |
 
 ### 命令
@@ -328,6 +636,10 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 | `cliAgents.resumeSession` | 在终端恢复会话 |
 | `cliAgents.openTranscript` | 查看会话转录 |
 | `cliAgents.deleteSession` | 删除会话（需确认） |
+| `cliAgents.moveSessionToProject` | 移动 Claude Code 会话到其他项目目录 |
+| `cliAgents.copySessionToProject` | 复制 Claude Code 会话到其他项目目录并生成新 ID |
+| `cliAgents.exportProjectHistory` | 导出 Claude Code 项目历史为 ZIP |
+| `cliAgents.importProjectHistory` | 导入 Claude Code 项目历史 ZIP |
 | `cliAgents.openProject` | 打开项目目录（按设置选择窗口） |
 | `cliAgents.openProjectCurrentWindow` | 在当前窗口打开项目目录 |
 | `cliAgents.openProjectNewWindow` | 在新窗口打开项目目录 |
@@ -361,6 +673,24 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 | `cliAgents.codex.sessionsDir` | `""` | 覆盖 Codex 会话目录（默认 `~/.codex/sessions`） |
 | `cliAgents.claude.extraArgs` | `[]` | 恢复/启动 Claude 时追加参数，例如 `--dangerously-skip-permissions`（高风险） |
 | `cliAgents.codex.extraArgs` | `[]` | 恢复/启动 Codex 时追加参数 |
+| `cliAgents.gemini.binaryPath` | `gemini` | Gemini CLI 命令或绝对可执行文件路径 |
+| `cliAgents.gemini.dataDir` | `""` | 覆盖 Gemini 数据目录（默认 `~/.gemini`） |
+| `cliAgents.gemini.extraArgs` | `[]` | 恢复/启动 Gemini 时追加参数 |
+| `cliAgents.copilot.binaryPath` | `copilot` | GitHub Copilot CLI 命令或绝对可执行文件路径 |
+| `cliAgents.copilot.dataDir` | `""` | 覆盖 Copilot 数据目录（默认 `~/.copilot`） |
+| `cliAgents.copilot.extraArgs` | `[]` | 恢复/启动 Copilot 时追加参数 |
+| `cliAgents.openclaude.binaryPath` | `openclaude` | OpenClaude CLI 命令或绝对可执行文件路径 |
+| `cliAgents.openclaude.projectsDir` | `""` | 覆盖 OpenClaude 会话目录（默认 `~/.openclaude/projects`） |
+| `cliAgents.openclaude.extraArgs` | `[]` | 恢复/启动 OpenClaude 时追加参数 |
+| `cliAgents.qoder.binaryPath` | `qoder` | Qoder CLI 命令或绝对可执行文件路径 |
+| `cliAgents.qoder.projectsDir` | `""` | 覆盖 Qoder 会话目录（默认 `~/.qoder/projects`） |
+| `cliAgents.qoder.extraArgs` | `[]` | 恢复/启动 Qoder 时追加参数 |
+| `cliAgents.kimi.binaryPath` | `kimi` | Kimi Code CLI 命令或绝对可执行文件路径 |
+| `cliAgents.kimi.dataDir` | `""` | 覆盖 Kimi Code 数据目录（默认 `~/.kimi-code`） |
+| `cliAgents.kimi.extraArgs` | `[]` | 恢复/启动 Kimi Code 时追加参数 |
+| `cliAgents.trae.binaryPath` | `traex` | TRAE CLI 命令或绝对可执行文件路径 |
+| `cliAgents.trae.dataDir` | `""` | 覆盖 TRAE 数据目录（默认 `~/.trae/cli`） |
+| `cliAgents.trae.extraArgs` | `[]` | 恢复/启动 TRAE 时追加参数 |
 | `cliAgents.maxSessionsPerProject` | `50` | 每个项目展示的会话数；搜索始终覆盖全部 |
 | `cliAgents.workspace.autoExpand` | `true` | 当前工作区的历史项目置顶并自动展开 |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
@@ -370,20 +700,28 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 ### 隐私与安全
 
 - **无网络访问、无遥测、无本地 HTTP 服务**，扩展只读写磁盘上的 Agent 数据
-- 永不读取 Codex `auth.json`，不触碰 Claude 凭据文件
+- 永不读取 Codex `auth.json`，不触碰 Claude 及其他 Agent 的凭据文件
 - 仅在你主动操作时打开配置文件
 - 转录 Webview 禁用原始 HTML、图片替换为占位文本，严格 CSP 阻止外部资源
 - 默认删除前需要确认：Claude 会删除转录、子代理转录和 `history.jsonl` 索引；Codex 会删除 rollout，并尽力删除 `threads` 行
+- 导出归档只会写入你选择的位置；归档包含完整对话和工具输出，请按敏感文件处理
+- 导入归档会在写入前校验格式、大小、路径穿越与解压后体积
 - `extraArgs` 可传入危险参数（例如跳过权限确认），扩展默认不添加任何额外参数
 
 ### 已知限制
 
 - UI 已支持 English / 简体中文，其他显示语言回退为英文
+- 本机没有配置/数据目录的 Agent 会被隐藏；若 CLI 使用了非默认目录，请设置对应的数据目录项
 - 读取 Codex `state_*.sqlite` 依赖扩展宿主暴露 `node:sqlite`；不可用时回退到 rollout JSONL 扫描
 - 删除 Codex 会话时若数据库被占用，`threads` 行可能残留；rollout 文件仍会被删除
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
+- Gemini、Copilot、Kimi Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
 - 项目目录被移动后，含连字符的路径解码可能不准确；恢复时会提示选择工作目录
-- 定时执行、ZIP 导入导出、配置编辑暂未包含
+- 会话目录转移与项目 ZIP 归档目前仅支持 Claude Code。Codex 及其他 Agent 的存储/索引模型不同，无法通过这种方式迁移或恢复
+- 转移与导入会改写转录和 `history.jsonl`，但不会改写旧版 `~/.claude.json` 中的项目历史缓存；Claude Code 自身刷新状态前可能仍显示旧项目
+- 单个项目归档限制为 512 MB（压缩与解压后），以控制内存占用
+- 定时执行、配置编辑暂未包含
 
 ### 开发
 
@@ -393,7 +731,7 @@ code --install-extension cli-agent-sessions-0.1.3.vsix
 pnpm install
 pnpm typecheck    # TypeScript 检查
 pnpm check:l10n   # 校验中英文运行时与清单文案是否完整
-pnpm selftest     # 构造 Claude/Codex 临时数据并只读扫描本机真实数据
+pnpm selftest     # 构造全部适配器临时数据并只读扫描本机真实数据
 pnpm smoke        # 用 mock 的 VS Code 宿主激活扩展，验证主链路与中英文切换
 pnpm package      # 类型检查、l10n 校验、打包并生成 VSIX
 ```
@@ -404,8 +742,8 @@ pnpm package      # 类型检查、l10n 校验、打包并生成 VSIX
 src/
   extension.ts             激活、树视图、文件监听、配置变更
   commands.ts              命令处理与参数归一化
-  core/                    适配器契约、服务、项目聚合、i18n、通用工具
-  agents/                  Claude Code / Codex 适配器
+  core/                    适配器契约、服务、项目聚合、i18n、转移与归档、通用工具
+  agents/                  Claude 系、Codex/TRAE、Gemini、Copilot、Kimi 适配器
   views/sessionsTree.ts    侧边栏树
   ui/                      终端执行、动作、选择器、转录 Webview
   selftest.ts              无界面适配器测试
@@ -418,4 +756,4 @@ package.nls*.json          清单本地化（命令、视图、设置）
 
 ### License
 
-MIT
+MIT。随扩展打包的第三方许可声明见 `THIRD_PARTY_NOTICES.md`。

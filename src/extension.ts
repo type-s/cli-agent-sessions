@@ -77,17 +77,33 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const setupWatchers = (): void => {
     disposeWatchers();
+
+    const watchData = (agentId: 'claude' | 'codex' | 'gemini' | 'copilot' |
+      'openclaude' | 'qoder' | 'kimi' | 'trae', patterns: string[]): void => {
+      const opts = service.optionsFor(agentId);
+      const dir = service.adapterFor(agentId).dataDir(opts);
+      for (const pattern of patterns) watch(dir, pattern);
+    };
+
+    watchData('claude', ['**/*.jsonl']);
+    watchData('codex', ['**/*.jsonl']);
+    watchData('gemini', ['tmp/**']);
+    watchData('copilot', ['session-state/**', 'chats/**']);
+    watchData('openclaude', ['**/*.jsonl']);
+    watchData('qoder', ['**/*.jsonl']);
+    watchData('kimi', ['sessions/**', 'session_index.jsonl']);
+    watchData('trae', ['sessions/**', 'archived_sessions/**']);
+
+    for (const agentId of ['claude', 'openclaude', 'qoder'] as const) {
+      const opts = service.optionsFor(agentId);
+      const root = path.dirname(service.adapterFor(agentId).dataDir(opts));
+      watch(root, 'history.jsonl');
+    }
+
     const claudeOptions = service.optionsFor('claude');
     const codexOptions = service.optionsFor('codex');
-    const claudeHome = path.join(claudeOptions.homeDir, '.claude');
     const codexHome = path.join(codexOptions.homeDir, '.codex');
-    const claudeProjects = service.adapterFor('claude').dataDir(claudeOptions);
-    const codexSessions = service.adapterFor('codex').dataDir(codexOptions);
-
-    watch(claudeProjects, '**/*.jsonl');
-    watch(claudeHome, 'history.jsonl');
     watch(claudeOptions.homeDir, '.claude.json');
-    watch(codexSessions, '**/*.jsonl');
     watch(codexHome, 'state*.sqlite*');
   };
 

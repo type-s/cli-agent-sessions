@@ -1,4 +1,12 @@
-export type AgentId = 'claude' | 'codex';
+export type AgentId =
+  | 'claude'
+  | 'codex'
+  | 'gemini'
+  | 'copilot'
+  | 'openclaude'
+  | 'qoder'
+  | 'kimi'
+  | 'trae';
 
 export type TitleSource = 'custom' | 'ai' | 'summary' | 'history' | 'prompt' | 'id';
 
@@ -40,7 +48,7 @@ export interface AgentOptions {
   platform: NodeJS.Platform;
   binaryPath: string;
   extraArgs: string[];
-  /** Claude projects 目录或 Codex sessions 目录覆盖 */
+  /** Agent 数据目录覆盖（由各适配器解释） */
   dataDirOverride?: string;
   maxSessionsPerProject: number;
 }
@@ -82,6 +90,8 @@ export interface AgentSnapshot {
   sessions: SessionInfo[];
   projects: ProjectGroup[];
   configs: ConfigFileInfo[];
+  /** 本机存在该 Agent 的配置/数据目录时才展示 */
+  configured: boolean;
   error?: string;
 }
 
@@ -107,4 +117,6 @@ export interface AgentAdapter {
     opts: AgentOptions,
     prompt?: string
   ): { command: string; args: string[] };
+  /** 会话文件被外部移动/改写后清空内存缓存 */
+  invalidateCaches(): void;
 }

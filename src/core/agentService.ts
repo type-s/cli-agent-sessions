@@ -23,10 +23,28 @@ export class AgentService {
   optionsFor(agentId: AgentId): AgentOptions {
     const config = vscode.workspace.getConfiguration(SETTINGS_SECTION);
     const homeDir = os.homedir();
-    const dataDirKey =
-      agentId === 'claude' ? 'claude.projectsDir' : 'codex.sessionsDir';
+    const dataDirKeys: Record<AgentId, string> = {
+      claude: 'claude.projectsDir',
+      codex: 'codex.sessionsDir',
+      gemini: 'gemini.dataDir',
+      copilot: 'copilot.dataDir',
+      openclaude: 'openclaude.projectsDir',
+      qoder: 'qoder.projectsDir',
+      kimi: 'kimi.dataDir',
+      trae: 'trae.dataDir',
+    };
+    const defaultBinaries: Record<AgentId, string> = {
+      claude: 'claude',
+      codex: 'codex',
+      gemini: 'gemini',
+      copilot: 'copilot',
+      openclaude: 'openclaude',
+      qoder: 'qoder',
+      kimi: 'kimi',
+      trae: 'traex',
+    };
     const override = expandHome(
-      String(config.get<string>(dataDirKey, '') || ''),
+      String(config.get<string>(dataDirKeys[agentId], '') || ''),
       homeDir
     );
     const extraArgs = config.get<unknown>(`${agentId}.extraArgs`, []);
@@ -34,7 +52,10 @@ export class AgentService {
       homeDir,
       platform: process.platform,
       binaryPath: String(
-        config.get<string>(`${agentId}.binaryPath`, agentId) || agentId
+        config.get<string>(
+          `${agentId}.binaryPath`,
+          defaultBinaries[agentId]
+        ) || defaultBinaries[agentId]
       ).trim(),
       extraArgs: Array.isArray(extraArgs)
         ? extraArgs.filter((item): item is string => typeof item === 'string')
@@ -110,8 +131,8 @@ export class AgentService {
     const result = await Promise.all(
       adapters.map((adapter) => this.loadOne(adapter))
     );
-    this.snapshots = result;
-    return result;
+    this.snapshots = result.filter((snapshot) => snapshot.configured);
+    return this.snapshots;
   }
 
   private async loadOne(adapter: AgentAdapter): Promise<AgentSnapshot> {
@@ -144,6 +165,11 @@ export class AgentService {
       sessions,
       projects,
       configs,
+      // 未安装且没有任何本地配置/数据的 Agent 不展示
+      configured:
+        status.dataExists ||
+        sessions.length > 0 ||
+        configs.some((file) => file.exists),
       error,
     };
   }
