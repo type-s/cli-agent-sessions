@@ -99,7 +99,8 @@ export async function resumeSessionAction(
   const terminal = createAgentTerminal(
     `${adapter.displayName} · ${terminalTitle(session.title)}`,
     cwd,
-    adapter.icon
+    adapter.icon,
+    service.terminalOpenLocation
   );
   terminal.show();
   const command = adapter.resumeCommand(session, opts);

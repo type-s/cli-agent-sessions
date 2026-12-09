@@ -1,8 +1,8 @@
 {
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
-  "description": "Session manager for Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Gemini、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
-  "version": "0.3.0",
+  "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
+  "version": "0.4.0",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -32,8 +32,9 @@
     "codex",
     "codex-cli",
     "codex-sessions",
-    "gemini",
-    "gemini-cli",
+    "antigravity",
+    "antigravity-cli",
+    "agy",
     "copilot",
     "copilot-cli",
     "openclaude",
@@ -459,25 +460,25 @@
           "markdownDescription": "%config.codex.extraArgs.markdownDescription%",
           "scope": "machine-overridable"
         },
-        "cliAgents.gemini.binaryPath": {
+        "cliAgents.antigravity.binaryPath": {
           "type": "string",
-          "default": "gemini",
-          "markdownDescription": "%config.gemini.binaryPath.markdownDescription%",
+          "default": "agy",
+          "markdownDescription": "%config.antigravity.binaryPath.markdownDescription%",
           "scope": "machine-overridable"
         },
-        "cliAgents.gemini.dataDir": {
+        "cliAgents.antigravity.dataDir": {
           "type": "string",
           "default": "",
-          "markdownDescription": "%config.gemini.dataDir.markdownDescription%",
+          "markdownDescription": "%config.antigravity.dataDir.markdownDescription%",
           "scope": "machine-overridable"
         },
-        "cliAgents.gemini.extraArgs": {
+        "cliAgents.antigravity.extraArgs": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "%config.gemini.extraArgs.markdownDescription%",
+          "markdownDescription": "%config.antigravity.extraArgs.markdownDescription%",
           "scope": "machine-overridable"
         },
         "cliAgents.copilot.binaryPath": {
@@ -616,6 +617,21 @@
           "minimum": 50,
           "maximum": 20000,
           "description": "%config.transcript.maxEvents.description%"
+        },
+        "cliAgents.terminal.openLocation": {
+          "type": "string",
+          "enum": [
+            "editorBeside",
+            "editorActive",
+            "panel"
+          ],
+          "enumDescriptions": [
+            "%config.terminal.openLocation.editorBeside%",
+            "%config.terminal.openLocation.editorActive%",
+            "%config.terminal.openLocation.panel%"
+          ],
+          "default": "editorActive",
+          "description": "%config.terminal.openLocation.description%"
         },
         "cliAgents.confirmDelete": {
           "type": "boolean",

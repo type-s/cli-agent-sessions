@@ -2,7 +2,7 @@ import { AgentAdapter, AgentId } from '../core/types';
 import { claudeAdapter } from './claude';
 import { codexAdapter } from './codex';
 import { copilotAdapter } from './copilot';
-import { geminiAdapter } from './gemini';
+import { antigravityAdapter } from './antigravity';
 import { kimiAdapter } from './kimi';
 import { openclaudeAdapter } from './openclaude';
 import { qoderAdapter } from './qoder';
@@ -11,7 +11,7 @@ import { traeAdapter } from './trae';
 export const adapters: AgentAdapter[] = [
   claudeAdapter,
   codexAdapter,
-  geminiAdapter,
+  antigravityAdapter,
   copilotAdapter,
   openclaudeAdapter,
   qoderAdapter,
@@ -36,7 +36,7 @@ export {
   claudeAdapter,
   codexAdapter,
   copilotAdapter,
-  geminiAdapter,
+  antigravityAdapter,
   kimiAdapter,
   openclaudeAdapter,
   qoderAdapter,

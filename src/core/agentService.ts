@@ -10,6 +10,7 @@ import {
   ConfigFileInfo,
   ProjectGroup,
   SessionInfo,
+  TerminalOpenLocation,
 } from './types';
 import { groupSessionsByProject } from './grouping';
 import { expandHome } from './util';
@@ -26,7 +27,7 @@ export class AgentService {
     const dataDirKeys: Record<AgentId, string> = {
       claude: 'claude.projectsDir',
       codex: 'codex.sessionsDir',
-      gemini: 'gemini.dataDir',
+      antigravity: 'antigravity.dataDir',
       copilot: 'copilot.dataDir',
       openclaude: 'openclaude.projectsDir',
       qoder: 'qoder.projectsDir',
@@ -36,7 +37,7 @@ export class AgentService {
     const defaultBinaries: Record<AgentId, string> = {
       claude: 'claude',
       codex: 'codex',
-      gemini: 'gemini',
+      antigravity: 'agy',
       copilot: 'copilot',
       openclaude: 'openclaude',
       qoder: 'qoder',
@@ -101,6 +102,15 @@ export class AgentService {
       .getConfiguration(SETTINGS_SECTION)
       .get<string>('openFolder.defaultTarget', 'newWindow');
     return value === 'currentWindow' ? 'currentWindow' : 'newWindow';
+  }
+
+  get terminalOpenLocation(): TerminalOpenLocation {
+    const value = vscode.workspace
+      .getConfiguration(SETTINGS_SECTION)
+      .get<string>('terminal.openLocation', 'editorActive');
+    return value === 'panel' || value === 'editorBeside'
+      ? value
+      : 'editorActive';
   }
 
   invalidate(): void {

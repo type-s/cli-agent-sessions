@@ -75,7 +75,8 @@ const vscodeMock: any = {
   ThemeIcon: MockThemeIcon,
   RelativePattern: MockRelativePattern,
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
-  ViewColumn: { Active: -1 },
+  ViewColumn: { Active: -1, Beside: -2 },
+  TerminalLocation: { Panel: 1, Editor: 2 },
   QuickPickItemKind: { Separator: -1, Default: 0 },
   ProgressLocation: { Notification: 15 },
   Uri: {
@@ -293,6 +294,11 @@ async function main(): Promise<void> {
       launched.options.cwd.fsPath,
       chosen.projectPath,
       '终端工作目录为会话项目'
+    );
+    assert.strictEqual(
+      launched.options.location,
+      2,
+      '终端默认在当前编辑器组打开'
     );
     assert(launched.command, '恢复会话使用可执行命令');
     assert(

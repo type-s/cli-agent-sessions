@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- 将 Gemini CLI 适配器替换为 **Antigravity CLI**（`agy`）
+- 支持 `~/.gemini/antigravity-cli/brain/<会话ID>/.system_generated/logs/transcript_full.jsonl`，缺失时回退到 `transcript.jsonl`
+- 解析 `USER_INPUT`、`PLANNER_RESPONSE`、思考内容、工具调用和工具结果，并剥离提示词元数据包装
+- 通过 `history.jsonl`、`cache/last_conversations.json`、`conversation_summaries.db`、`~/.gemini/config/projects/*.json` 与 CLI 日志还原标题和工作区
+- 默认恢复命令改为 `agy --conversation <会话ID>`；新会话使用 `agy --prompt-interactive <提示词>` 进入交互式 TUI
+- 设置项改为 `cliAgents.antigravity.binaryPath`、`cliAgents.antigravity.dataDir`、`cliAgents.antigravity.extraArgs`
+- 支持只读扫描桌面版 `~/.gemini/antigravity` 数据目录
+- 不读取旧版 Gemini CLI 的 `~/.gemini/tmp/<项目>/chats` 存储
+- 从 0.3.0 升级时，将 `cliAgents.gemini.*` 设置替换为 `cliAgents.antigravity.*`
+- 恢复/新会话的终端默认在当前编辑器组中以新标签页打开，可通过 `cliAgents.terminal.openLocation` 切换为右侧分栏或底部面板
+- README、能力矩阵和中英文文案同步更新
+
 ## 0.3.0
 
 - 新增 Gemini CLI、GitHub Copilot CLI、OpenClaude CLI、Qoder CLI、Kimi Code CLI、TRAE CLI 适配器

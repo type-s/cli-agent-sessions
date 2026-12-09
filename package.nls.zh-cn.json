@@ -30,9 +30,9 @@
   "config.codex.sessionsDir.markdownDescription": "Codex 会话目录覆盖（默认 `~/.codex/sessions`），留空使用默认值。",
   "config.claude.extraArgs.markdownDescription": "恢复或启动 Claude 会话时追加的命令行参数，例如 `--dangerously-skip-permissions`（高风险，请谨慎使用）。",
   "config.codex.extraArgs.markdownDescription": "恢复或启动 Codex 会话时追加的命令行参数。",
-  "config.gemini.binaryPath.markdownDescription": "Gemini CLI 命令或可执行文件路径。可填写绝对路径。",
-  "config.gemini.dataDir.markdownDescription": "Gemini CLI 数据目录覆盖（默认 `~/.gemini`），留空使用默认值。",
-  "config.gemini.extraArgs.markdownDescription": "恢复或启动 Gemini 会话时追加的命令行参数。",
+  "config.antigravity.binaryPath.markdownDescription": "Antigravity CLI（`agy`）命令或可执行文件路径。可填写绝对路径。",
+  "config.antigravity.dataDir.markdownDescription": "Antigravity CLI 数据目录覆盖（默认 `~/.gemini/antigravity-cli`），留空使用默认值。",
+  "config.antigravity.extraArgs.markdownDescription": "恢复或启动 Antigravity 会话时追加的命令行参数。",
   "config.copilot.binaryPath.markdownDescription": "GitHub Copilot CLI 命令或可执行文件路径。可填写绝对路径。",
   "config.copilot.dataDir.markdownDescription": "GitHub Copilot CLI 数据目录覆盖（默认 `~/.copilot`），留空使用默认值。",
   "config.copilot.extraArgs.markdownDescription": "恢复或启动 GitHub Copilot 会话时追加的命令行参数。",
@@ -54,5 +54,9 @@
   "config.openFolder.defaultTarget.currentWindow": "在当前窗口打开项目目录（会替换当前工作区）",
   "config.openFolder.defaultTarget.description": "「打开项目目录」命令的默认行为。",
   "config.transcript.maxEvents.description": "会话详情页最多渲染的消息事件数量（取最近的事件），用于限制超大转录文件的内存占用。",
+  "config.terminal.openLocation.description": "恢复或启动会话时，Agent 终端的打开位置。",
+  "config.terminal.openLocation.editorBeside": "编辑器区域，当前编辑器右侧（有编辑器时自动分栏）。",
+  "config.terminal.openLocation.editorActive": "编辑器区域，当前活动编辑器组，以新标签页打开。默认。",
+  "config.terminal.openLocation.panel": "底部集成终端面板。",
   "config.confirmDelete.description": "删除会话前显示确认对话框。"
 }

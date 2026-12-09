@@ -78,7 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const setupWatchers = (): void => {
     disposeWatchers();
 
-    const watchData = (agentId: 'claude' | 'codex' | 'gemini' | 'copilot' |
+    const watchData = (agentId: 'claude' | 'codex' | 'antigravity' | 'copilot' |
       'openclaude' | 'qoder' | 'kimi' | 'trae', patterns: string[]): void => {
       const opts = service.optionsFor(agentId);
       const dir = service.adapterFor(agentId).dataDir(opts);
@@ -87,7 +87,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     watchData('claude', ['**/*.jsonl']);
     watchData('codex', ['**/*.jsonl']);
-    watchData('gemini', ['tmp/**']);
+    watchData('antigravity', ['brain/**', 'history.jsonl', 'cache/**']);
     watchData('copilot', ['session-state/**', 'chats/**']);
     watchData('openclaude', ['**/*.jsonl']);
     watchData('qoder', ['**/*.jsonl']);

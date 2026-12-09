@@ -1,7 +1,10 @@
+/** 集成终端打开位置 */
+export type TerminalOpenLocation = 'editorBeside' | 'editorActive' | 'panel';
+
 export type AgentId =
   | 'claude'
   | 'codex'
-  | 'gemini'
+  | 'antigravity'
   | 'copilot'
   | 'openclaude'
   | 'qoder'

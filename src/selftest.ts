@@ -9,8 +9,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { claudeAdapter } from './agents/claude';
 import { codexAdapter } from './agents/codex';
+import { antigravityAdapter } from './agents/antigravity';
 import { copilotAdapter } from './agents/copilot';
-import { geminiAdapter } from './agents/gemini';
 import { kimiAdapter } from './agents/kimi';
 import { openclaudeAdapter } from './agents/openclaude';
 import { qoderAdapter } from './agents/qoder';
@@ -859,89 +859,131 @@ async function testAdditionalAgents(): Promise<void> {
       maxSessionsPerProject: 50,
     });
 
-    // Gemini CLI
-    const geminiRoot = path.join(home, '.gemini');
-    fs.mkdirSync(path.join(geminiRoot, 'tmp', 'demo-project', 'chats'), {
-      recursive: true,
-    });
-    fs.writeFileSync(
-      path.join(geminiRoot, 'projects.json'),
-      JSON.stringify({ projects: { [project]: 'demo-project' } }),
-      'utf8'
+    // Antigravity CLI
+    const antigravityRoot = path.join(
+      home,
+      '.gemini',
+      'antigravity-cli'
     );
-    const geminiId = 'gemini-session-1';
-    writeJsonl(
-      path.join(
-        geminiRoot,
-        'tmp',
-        'demo-project',
-        'chats',
-        'session-2026-01-02T03-04-05-gemini.jsonl'
-      ),
-      [
-        {
-          sessionId: geminiId,
-          startTime: '2026-01-02T03:04:05.000Z',
-          lastUpdated: '2026-01-02T03:04:09.000Z',
-          kind: 'main',
-        },
-        {
-          id: 'g1',
-          timestamp: '2026-01-02T03:04:05.000Z',
-          type: 'user',
-          content: [{ text: 'Gemini 问题' }],
-        },
-        {
-          id: 'g2',
-          timestamp: '2026-01-02T03:04:06.000Z',
-          type: 'gemini',
-          content: 'Gemini 回答',
-          thoughts: [{ description: 'Gemini 思考' }],
-          toolCalls: [
-            {
-              id: 'tool-1',
-              name: 'read_file',
-              args: { path: 'a.ts' },
-              result: [
-                {
-                  functionResponse: {
-                    name: 'read_file',
-                    response: { output: 'Gemini 工具结果' },
-                  },
-                },
-              ],
-              status: 'success',
+    const antigravityId = '13e60289-9ba1-42c0-afa9-7c560b7cc201';
+    const antigravityFile = path.join(
+      antigravityRoot,
+      'brain',
+      antigravityId,
+      '.system_generated',
+      'logs',
+      'transcript_full.jsonl'
+    );
+    writeJsonl(antigravityFile, [
+      {
+        step_index: 0,
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        status: 'DONE',
+        created_at: '2026-01-02T03:04:05Z',
+        content:
+          '<USER_REQUEST>Antigravity 问题</USER_REQUEST>\n' +
+          '<ADDITIONAL_METADATA>The current local time is: 2026-01-02T03:04:05Z.</ADDITIONAL_METADATA>',
+      },
+      {
+        step_index: 1,
+        source: 'SYSTEM',
+        type: 'CONVERSATION_HISTORY',
+        status: 'DONE',
+        created_at: '2026-01-02T03:04:05Z',
+      },
+      {
+        step_index: 2,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: '2026-01-02T03:04:06Z',
+        thinking: 'Antigravity 思考',
+        content: 'Antigravity 回答',
+        tool_calls: [
+          {
+            name: 'view_file',
+            args: {
+              AbsolutePath: 'a.ts',
+              toolAction: 'Viewing file',
+              toolSummary: 'Viewing a.ts',
             },
-          ],
-        },
-      ]
+          },
+        ],
+      },
+      {
+        step_index: 3,
+        source: 'MODEL',
+        type: 'VIEW_FILE',
+        status: 'DONE',
+        created_at: '2026-01-02T03:04:07Z',
+        content:
+          'File Path: `file:///project/a.ts`\nTotal Lines: 1\n1: Antigravity 工具结果',
+      },
+    ]);
+    writeJsonl(path.join(antigravityRoot, 'history.jsonl'), [
+      {
+        display: 'Antigravity 问题',
+        timestamp: 1767323045000,
+        workspace: project,
+        conversationId: antigravityId,
+      },
+    ]);
+    const antigravityOptions = makeOptions('agy');
+    const antigravitySessions = await antigravityAdapter.listSessions(
+      antigravityOptions
     );
-    const geminiOptions = makeOptions('gemini');
-    const geminiSessions = await geminiAdapter.listSessions(geminiOptions);
-    assertEqual(geminiSessions.length, 1, 'Gemini 扫描到 1 个会话');
-    assertEqual(geminiSessions[0].id, geminiId, 'Gemini 会话 ID');
-    assertEqual(geminiSessions[0].title, 'Gemini 问题', 'Gemini 标题');
-    assertEqual(geminiSessions[0].projectPath, project, 'Gemini 项目路径');
-    const geminiTranscript = await geminiAdapter.readTranscript(
-      geminiSessions[0],
-      geminiOptions,
+    assertEqual(
+      antigravitySessions.length,
+      1,
+      'Antigravity 扫描到 1 个会话'
+    );
+    assertEqual(
+      antigravitySessions[0].id,
+      antigravityId,
+      'Antigravity 会话 ID'
+    );
+    assertEqual(
+      antigravitySessions[0].title,
+      'Antigravity 问题',
+      'Antigravity 标题'
+    );
+    assertEqual(
+      antigravitySessions[0].projectPath,
+      project,
+      'Antigravity 项目路径'
+    );
+    const antigravityTranscript = await antigravityAdapter.readTranscript(
+      antigravitySessions[0],
+      antigravityOptions,
       100
     );
     assertEqual(
-      kinds(geminiTranscript),
-      ['user', 'assistant', 'thinking', 'tool', 'tool-result'],
-      'Gemini 转录事件'
+      kinds(antigravityTranscript),
+      ['user', 'thinking', 'assistant', 'tool', 'tool-result'],
+      'Antigravity 转录事件'
     );
     assert(
-      geminiTranscript.events.some(
-        (event) => event.text === 'Gemini 工具结果'
+      antigravityTranscript.events.some((event) =>
+        event.text.includes('Antigravity 工具结果')
       ),
-      'Gemini 工具结果'
+      'Antigravity 工具结果'
     );
     assertEqual(
-      geminiAdapter.resumeCommand(geminiSessions[0], geminiOptions),
-      { command: 'gemini', args: ['--resume', geminiId] },
-      'Gemini resume 命令'
+      antigravityAdapter.resumeCommand(
+        antigravitySessions[0],
+        antigravityOptions
+      ),
+      { command: 'agy', args: ['--conversation', antigravityId] },
+      'Antigravity resume 命令'
+    );
+    assertEqual(
+      antigravityAdapter.newSessionCommand(
+        antigravityOptions,
+        '继续开发'
+      ),
+      { command: 'agy', args: ['--prompt-interactive', '继续开发'] },
+      'Antigravity 新会话命令'
     );
 
     // GitHub Copilot CLI

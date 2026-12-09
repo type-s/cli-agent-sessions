@@ -2,7 +2,7 @@
 
 **Session manager for the CLI agents you already use**
 
-Browse Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
+Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
 
 **English** · [简体中文](#简体中文)
 
@@ -23,7 +23,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
 - **Search everything** — fuzzy search across titles, project paths and session IDs; resume, view, or open the folder directly from a result.
-- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE; only agents with a local config/data directory are shown.
+- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE; only agents with a local config/data directory are shown.
 - **Mixed history in one tree** — each agent gets its own branch, but search, transcript viewing, project opening and resume work the same way across all of them.
 - **Local and private** — no HTTP server, no telemetry, no network requests.
 - **Always fresh** — file watchers refresh the tree when sessions change.
@@ -35,7 +35,7 @@ Claude Code                         installed · 12 sessions
    ├─ Refactor the payment module   yesterday
    └─ Show 12 more sessions…
 Codex CLI                           installed · 3 sessions
-Gemini CLI                          installed · 2 sessions
+Antigravity CLI                          installed · 2 sessions
 Config files                        1 of 2 created
 ```
 
@@ -65,7 +65,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 |---|---|---|---|
 | Claude Code | Anthropic | `~/.claude/projects` | `claude --resume <id>` |
 | Codex CLI | OpenAI | `~/.codex/sessions` + `state_*.sqlite` | `codex resume <id>` |
-| Gemini CLI | Google | `~/.gemini/tmp/*/chats` | `gemini --resume <id>` |
+| Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <id>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<id>` |
 | OpenClaude CLI | Community | `~/.openclaude/projects` | `openclaude --resume <id>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <id>` |
@@ -79,7 +79,8 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | **Unified session tree** | Groups every agent's sessions by project, shows session count, last activity and prompt count, and sorts by recent activity. | Open the **CLI Agent Sessions** view. |
 | **Workspace-aware view** | If the open folder has history, the matching agent and project move to the top and expand automatically. Manual collapse is remembered. | Open a project folder; no setup needed. |
 | **Search across agents** | Fuzzy search over session titles, project paths, session IDs and agent names. Each result can be resumed, opened as a transcript, or opened as a project. | View-title search icon or `CLI Agent Sessions: Search Sessions`. |
-| **Resume in terminal** | Opens an integrated terminal in the session's own working directory and runs that agent's native resume command. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
+| **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. By default it opens as a terminal tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
+| **Terminal placement** | Default: active editor group (no automatic split). Alternatives: right-side editor split or bottom integrated terminal panel. | Setting `cliAgents.terminal.openLocation`. |
 | **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
 | **Readable transcripts** | Renders user/assistant messages, thinking, tool calls and tool results as a timeline with Markdown and collapsible tool details. Very large transcripts keep the most recent events. | Click a session. |
 | **Project navigation** | Opens the recorded project in the current window or a new one, reveals it in the OS file manager, or copies its path. | Project context menu or hover actions. |
@@ -90,7 +91,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 
 ### Agent support matrix
 
-| Capability | Claude Code | Codex CLI | Gemini CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
+| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -131,18 +132,21 @@ OpenAI's terminal coding agent. Codex keeps a searchable SQLite thread table and
 - **Config:** `~/.codex/config.toml`, `config.json`; project `.codex/config.toml`, `.codex/config.json`
 - **Privacy:** `auth.json` is never read.
 
-#### Gemini CLI (Google)
+#### Antigravity CLI (Google)
 
-Google's open-source terminal agent. Gemini stores chats per project and writes both legacy whole-session JSON and newer replayable JSONL mutation logs; the adapter understands both and resolves project names through `projects.json` or `.project_root`.
+Google's agentic coding CLI (`agy`), the successor to Gemini CLI. Antigravity stores one directory per conversation under `~/.gemini/antigravity-cli`, with replayable step transcripts under `brain/<id>/`, a prompt/workspace journal in `history.jsonl`, and a summary index in `conversation_summaries.db`.
 
-- **Good for:** Gemini CLI users with project-scoped chats, including resumed sessions that were migrated to JSONL.
-- **History:** `~/.gemini/tmp/<project>/chats/session-*.json` / `session-*.jsonl`
-- **Project mapping:** `~/.gemini/projects.json` or `.project_root`
-- **Titles:** session `summary` → first user message → short session ID
-- **Transcript:** user/assistant text, thoughts, function calls/results, `$set` snapshots and `$rewindTo` history truncation
-- **Resume:** `gemini --resume <session-id>`
-- **Config:** `~/.gemini/settings.json`, `.env`; project `.gemini/settings.json`, `.gemini/.env`
-- **Environment:** `GEMINI_CLI_HOME` is honored.
+- **Good for:** Antigravity users who want project-aware history, readable tool timelines and one-click resume by conversation ID.
+- **History:** `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript_full.jsonl` (falls back to `transcript.jsonl`)
+- **Index / metadata:** `history.jsonl`, `cache/last_conversations.json`, `conversation_summaries.db`; workspace mapping also uses `~/.gemini/config/projects/*.json` and CLI logs
+- **Titles:** `conversation_summaries.db` title → first `<USER_REQUEST>` → short conversation ID
+- **Transcript:** `USER_INPUT`, `PLANNER_RESPONSE`, thinking, tool calls and tool result steps; strips `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` wrappers
+- **Resume:** `agy --conversation <conversation-id>`
+- **Config:** `~/.gemini/antigravity-cli/settings.json`, `keybindings.json`, `mcp_config.json`
+- **Data directory:** `cliAgents.antigravity.dataDir` can point at a relocated `antigravity-cli` directory.
+- **Note:** the desktop Antigravity data tree (`~/.gemini/antigravity`) is scanned read-only when present.
+- **Legacy Gemini CLI data:** the old `~/.gemini/tmp/<project>/chats` store is not read; this adapter targets the Antigravity CLI format.
+- **Upgrading from 0.3.0:** replace `cliAgents.gemini.*` settings with `cliAgents.antigravity.*` and set the binary to `agy`.
 
 #### GitHub Copilot CLI (GitHub)
 
@@ -221,7 +225,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.3.0.vsix
+code --install-extension cli-agent-sessions-0.4.0.vsix
 ```
 
 **From source**
@@ -229,14 +233,14 @@ code --install-extension cli-agent-sessions-0.3.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.3.0.vsix
+code --install-extension cli-agent-sessions-0.4.0.vsix
 ```
 
 ### Quick start
 
 1. Click the **CLI Agent Sessions** icon in the Activity Bar. If the current workspace has session history, its project is expanded and listed first automatically.
 2. Expand an installed agent, then a project.
-3. Click a session to read its transcript; hover it and click **▶** to resume.
+3. Click a session to read its transcript; hover it and click **▶** to resume in a terminal. By default the terminal opens as a new tab in the current editor group; change `cliAgents.terminal.openLocation` to use a right-side split or the bottom panel instead.
 4. Use the search icon in the view title, or run the session search command from the Command Palette, to search all agents' sessions.
 
 ### Sidebar actions
@@ -297,9 +301,9 @@ Example keybinding:
 | `cliAgents.codex.sessionsDir` | `""` | Override the Codex sessions directory (default `~/.codex/sessions`) |
 | `cliAgents.claude.extraArgs` | `[]` | Extra args when resuming/starting Claude, e.g. `--dangerously-skip-permissions` (high risk) |
 | `cliAgents.codex.extraArgs` | `[]` | Extra args when resuming/starting Codex |
-| `cliAgents.gemini.binaryPath` | `gemini` | Gemini CLI command or absolute executable path |
-| `cliAgents.gemini.dataDir` | `""` | Override the Gemini data directory (default `~/.gemini`) |
-| `cliAgents.gemini.extraArgs` | `[]` | Extra args when resuming/starting Gemini |
+| `cliAgents.antigravity.binaryPath` | `agy` | Antigravity CLI command or absolute executable path |
+| `cliAgents.antigravity.dataDir` | `""` | Override the Antigravity data directory (default `~/.gemini/antigravity-cli`) |
+| `cliAgents.antigravity.extraArgs` | `[]` | Extra args when resuming/starting Antigravity |
 | `cliAgents.copilot.binaryPath` | `copilot` | GitHub Copilot CLI command or absolute executable path |
 | `cliAgents.copilot.dataDir` | `""` | Override the Copilot data directory (default `~/.copilot`) |
 | `cliAgents.copilot.extraArgs` | `[]` | Extra args when resuming/starting Copilot |
@@ -319,6 +323,7 @@ Example keybinding:
 | `cliAgents.workspace.autoExpand` | `true` | Pin and auto-expand the current workspace's session history |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
 | `cliAgents.transcript.maxEvents` | `2000` | Maximum recent events rendered in the transcript view |
+| `cliAgents.terminal.openLocation` | `editorActive` | Terminal placement: active editor group as a tab (`editorActive`), right-side editor split (`editorBeside`), or bottom panel (`panel`) |
 | `cliAgents.confirmDelete` | `true` | Show a confirmation before deleting a session |
 
 ### Privacy and safety
@@ -339,7 +344,7 @@ Example keybinding:
 - Reading Codex's `state_*.sqlite` requires the extension host runtime to expose `node:sqlite`; otherwise the extension falls back to rollout JSONL scanning.
 - If Codex holds the database lock during deletion, the `threads` row may remain; the rollout file is still removed.
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
-- Gemini, Copilot, Kimi Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- Antigravity, Copilot, Kimi Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
 - TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
 - Decoding a moved project from the encoded Claude project directory is ambiguous when the path contains hyphens; the extension asks for a working directory before resuming if the original path is missing.
 - Session directory transfer and project ZIP archives support Claude Code only. Codex and the other agents have different storage/index models, so they cannot be relocated or restored this way.
@@ -367,7 +372,7 @@ src/
   extension.ts             activation, tree view, watchers, settings
   commands.ts              command handlers and argument coercion
   core/                    adapters contract, service, grouping, i18n, transfer/archive, utilities
-  agents/                  Claude-family, Codex/TRAE, Gemini, Copilot and Kimi adapters
+  agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot and Kimi adapters
   views/sessionsTree.ts    sidebar tree
   ui/                      terminal, actions, pickers, transcript Webview
   selftest.ts              headless adapter tests
@@ -399,7 +404,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
 - **全文搜索**：按标题、项目路径、会话 ID 搜索；结果中可直接恢复、查看或打开目录
-- **多 Agent 架构**：内置 Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
+- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
 - **统一混合视图**：不同 Agent 各自成组，搜索、查看转录、打开目录和恢复会话的操作方式一致
 - **本地隐私**：无 HTTP 服务、无遥测、无网络请求
 - **自动刷新**：监听会话文件变化，树视图自动更新
@@ -411,7 +416,7 @@ Claude Code                         已安装 · 12 个会话
    ├─ 重构支付模块                   昨天
    └─ 显示其余 12 个会话…
 Codex CLI                           已安装 · 3 个会话
-Gemini CLI                          已安装 · 2 个会话
+Antigravity CLI                          已安装 · 2 个会话
 配置文件                             1/2 已创建
 ```
 
@@ -441,7 +446,7 @@ Gemini CLI                          已安装 · 2 个会话
 |---|---|---|---|
 | Claude Code | Anthropic | `~/.claude/projects` | `claude --resume <会话ID>` |
 | Codex CLI | OpenAI | `~/.codex/sessions` + `state_*.sqlite` | `codex resume <会话ID>` |
-| Gemini CLI | Google | `~/.gemini/tmp/*/chats` | `gemini --resume <会话ID>` |
+| Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <会话ID>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<会话ID>` |
 | OpenClaude CLI | 社区 | `~/.openclaude/projects` | `openclaude --resume <会话ID>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <会话ID>` |
@@ -455,7 +460,8 @@ Gemini CLI                          已安装 · 2 个会话
 | **统一会话树** | 按 Agent → 项目 → 会话组织，显示会话数、最后活动和提示词数量，并按最近活动排序。 | 打开 **CLI Agent Sessions** 视图。 |
 | **工作区感知** | 当前打开的目录有历史会话时，对应 Agent/项目自动置顶并展开；手动折叠后保持折叠。 | 打开项目目录即可，无需配置。 |
 | **跨 Agent 搜索** | 按会话标题、项目路径、会话 ID、Agent 名称模糊搜索；结果中可直接恢复、查看转录或打开目录。 | 视图标题搜索图标，或命令 `CLI Agent Sessions: 搜索历史会话`。 |
-| **终端恢复** | 在会话自己的项目目录创建集成终端，执行该 Agent 的原生恢复命令；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
+| **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
+| **终端位置** | 默认当前编辑器组（不自动分栏）；可选右侧编辑器分栏或底部集成终端面板。 | 设置 `cliAgents.terminal.openLocation`。 |
 | **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
 | **转录详情** | 以时间线展示用户/助手消息、思考过程、工具调用和工具结果，支持 Markdown 与可折叠工具详情；超大转录保留最近事件。 | 单击会话。 |
 | **项目导航** | 在当前窗口或新窗口打开会话记录的项目，在系统文件管理器中显示，或复制项目路径。 | 项目右键菜单或悬停操作。 |
@@ -466,7 +472,7 @@ Gemini CLI                          已安装 · 2 个会话
 
 ### Agent 能力矩阵
 
-| 能力 | Claude Code | Codex CLI | Gemini CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
+| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -507,18 +513,21 @@ OpenAI 的终端编码 Agent。Codex 使用 SQLite `threads` 表做索引，同�
 - **配置：** `~/.codex/config.toml`、`config.json`；项目 `.codex/config.toml`、`.codex/config.json`
 - **隐私：** 永不读取 `auth.json`。
 
-#### Gemini CLI（Google）
+#### Antigravity CLI（Google）
 
-Google 的开源终端 Agent。Gemini 按项目保存聊天，同时存在旧版整包 JSON 和新版可回放 JSONL 变更日志；适配器兼容两种格式，并通过 `projects.json` 或 `.project_root` 还原项目路径。
+Google 的 Agent 编码 CLI（`agy`），是 Gemini CLI 的后继产品。Antigravity 为每个会话保存独立目录：`brain/<会话ID>/` 下是可回放的步骤转录，`history.jsonl` 记录提示词与工作区，`conversation_summaries.db` 保存标题索引。
 
-- **适合：** 使用项目级聊天记录的 Gemini CLI 用户，包括已迁移为 JSONL 的恢复会话。
-- **会话：** `~/.gemini/tmp/<项目>/chats/session-*.json` / `session-*.jsonl`
-- **项目映射：** `~/.gemini/projects.json` 或 `.project_root`
-- **标题：** 会话 `summary` → 首条用户消息 → 会话 ID 前缀
-- **转录：** 用户/助手文本、thoughts、function call/result，并处理 `$set` 快照和 `$rewindTo` 历史截断
-- **恢复：** `gemini --resume <会话ID>`
-- **配置：** `~/.gemini/settings.json`、`.env`；项目 `.gemini/settings.json`、`.gemini/.env`
-- **环境变量：** 支持 `GEMINI_CLI_HOME`。
+- **适合：** 希望按项目浏览 Antigravity 历史、查看工具调用时间线，并按会话 ID 一键恢复的用户。
+- **会话：** `~/.gemini/antigravity-cli/brain/<会话ID>/.system_generated/logs/transcript_full.jsonl`（缺失时回退到 `transcript.jsonl`）
+- **索引/元数据：** `history.jsonl`、`cache/last_conversations.json`、`conversation_summaries.db`；工作区映射还会参考 `~/.gemini/config/projects/*.json` 与 CLI 日志
+- **标题：** `conversation_summaries.db` 标题 → 首个 `<USER_REQUEST>` → 会话 ID 前缀
+- **转录：** `USER_INPUT`、`PLANNER_RESPONSE`、思考内容、工具调用和工具结果步骤；自动剥离 `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` 包装
+- **恢复：** `agy --conversation <会话ID>`
+- **配置：** `~/.gemini/antigravity-cli/settings.json`、`keybindings.json`、`mcp_config.json`
+- **数据目录：** 可通过 `cliAgents.antigravity.dataDir` 指向迁移后的 `antigravity-cli` 目录
+- **说明：** 存在桌面版 Antigravity 数据目录 `~/.gemini/antigravity` 时也会只读扫描
+- **旧版 Gemini CLI 数据：** 不读取旧的 `~/.gemini/tmp/<项目>/chats` 存储；本适配器面向 Antigravity CLI 格式
+- **从 0.3.0 升级：** 将 `cliAgents.gemini.*` 设置替换为 `cliAgents.antigravity.*`，可执行文件改为 `agy`
 
 #### GitHub Copilot CLI（GitHub）
 
@@ -597,7 +606,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.3.0.vsix
+code --install-extension cli-agent-sessions-0.4.0.vsix
 ```
 
 **从源码构建**
@@ -605,14 +614,14 @@ code --install-extension cli-agent-sessions-0.3.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.3.0.vsix
+code --install-extension cli-agent-sessions-0.4.0.vsix
 ```
 
 ### 快速开始
 
 1. 点击活动栏中的 **CLI Agent Sessions** 图标。当前工作区若有会话历史，对应项目会自动展开并排在最前
 2. 展开任意已安装的 Agent，再展开项目
-3. 单击会话查看转录；悬停并点击 **▶** 在终端恢复
+3. 单击会话查看转录；悬停并点击 **▶** 在终端恢复。默认终端以新标签页出现在当前编辑器组；可通过 `cliAgents.terminal.openLocation` 改为右侧分栏或底部面板
 4. 点击视图标题栏的搜索图标，或在命令面板执行 `CLI Agent Sessions: 搜索历史会话`，搜索全部 Agent 的会话
 
 ### 侧边栏操作
@@ -673,9 +682,9 @@ code --install-extension cli-agent-sessions-0.3.0.vsix
 | `cliAgents.codex.sessionsDir` | `""` | 覆盖 Codex 会话目录（默认 `~/.codex/sessions`） |
 | `cliAgents.claude.extraArgs` | `[]` | 恢复/启动 Claude 时追加参数，例如 `--dangerously-skip-permissions`（高风险） |
 | `cliAgents.codex.extraArgs` | `[]` | 恢复/启动 Codex 时追加参数 |
-| `cliAgents.gemini.binaryPath` | `gemini` | Gemini CLI 命令或绝对可执行文件路径 |
-| `cliAgents.gemini.dataDir` | `""` | 覆盖 Gemini 数据目录（默认 `~/.gemini`） |
-| `cliAgents.gemini.extraArgs` | `[]` | 恢复/启动 Gemini 时追加参数 |
+| `cliAgents.antigravity.binaryPath` | `agy` | Antigravity CLI 命令或绝对可执行文件路径 |
+| `cliAgents.antigravity.dataDir` | `""` | 覆盖 Antigravity 数据目录（默认 `~/.gemini/antigravity-cli`） |
+| `cliAgents.antigravity.extraArgs` | `[]` | 恢复/启动 Antigravity 时追加参数 |
 | `cliAgents.copilot.binaryPath` | `copilot` | GitHub Copilot CLI 命令或绝对可执行文件路径 |
 | `cliAgents.copilot.dataDir` | `""` | 覆盖 Copilot 数据目录（默认 `~/.copilot`） |
 | `cliAgents.copilot.extraArgs` | `[]` | 恢复/启动 Copilot 时追加参数 |
@@ -695,6 +704,7 @@ code --install-extension cli-agent-sessions-0.3.0.vsix
 | `cliAgents.workspace.autoExpand` | `true` | 当前工作区的历史项目置顶并自动展开 |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
 | `cliAgents.transcript.maxEvents` | `2000` | 会话详情最多渲染的最近事件数 |
+| `cliAgents.terminal.openLocation` | `editorActive` | 终端位置：当前编辑器组新标签页（`editorActive`）、右侧编辑器分栏（`editorBeside`）、底部面板（`panel`） |
 | `cliAgents.confirmDelete` | `true` | 删除会话前是否确认 |
 
 ### 隐私与安全
@@ -715,7 +725,7 @@ code --install-extension cli-agent-sessions-0.3.0.vsix
 - 读取 Codex `state_*.sqlite` 依赖扩展宿主暴露 `node:sqlite`；不可用时回退到 rollout JSONL 扫描
 - 删除 Codex 会话时若数据库被占用，`threads` 行可能残留；rollout 文件仍会被删除
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
-- Gemini、Copilot、Kimi Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- Antigravity、Copilot、Kimi Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
 - TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
 - 项目目录被移动后，含连字符的路径解码可能不准确；恢复时会提示选择工作目录
 - 会话目录转移与项目 ZIP 归档目前仅支持 Claude Code。Codex 及其他 Agent 的存储/索引模型不同，无法通过这种方式迁移或恢复
@@ -743,7 +753,7 @@ src/
   extension.ts             激活、树视图、文件监听、配置变更
   commands.ts              命令处理与参数归一化
   core/                    适配器契约、服务、项目聚合、i18n、转移与归档、通用工具
-  agents/                  Claude 系、Codex/TRAE、Gemini、Copilot、Kimi 适配器
+  agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi 适配器
   views/sessionsTree.ts    侧边栏树
   ui/                      终端执行、动作、选择器、转录 Webview
   selftest.ts              无界面适配器测试

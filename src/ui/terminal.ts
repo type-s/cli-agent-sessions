@@ -1,15 +1,24 @@
 import * as vscode from 'vscode';
+import { TerminalOpenLocation } from '../core/types';
 import { buildCommandLine } from '../core/util';
 
 export function createAgentTerminal(
   name: string,
   cwd: string,
-  icon: string
+  icon: string,
+  openLocation: TerminalOpenLocation = 'editorActive'
 ): vscode.Terminal {
+  const location =
+    openLocation === 'panel'
+      ? vscode.TerminalLocation.Panel
+      : openLocation === 'editorActive'
+        ? vscode.TerminalLocation.Editor
+        : { viewColumn: vscode.ViewColumn.Beside };
   return vscode.window.createTerminal({
     name,
     cwd: vscode.Uri.file(cwd),
     iconPath: new vscode.ThemeIcon(icon),
+    location,
     isTransient: false,
   });
 }

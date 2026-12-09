@@ -316,7 +316,8 @@ export function registerCommands(
     const terminal = createAgentTerminal(
       `${adapter.displayName} · ${path.basename(projectPath) || projectPath}`,
       projectPath,
-      adapter.icon
+      adapter.icon,
+      service.terminalOpenLocation
     );
     terminal.show();
     const command = adapter.newSessionCommand(opts, prompt.trim() || undefined);

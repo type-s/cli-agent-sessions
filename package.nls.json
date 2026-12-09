@@ -30,9 +30,9 @@
   "config.codex.sessionsDir.markdownDescription": "Override the Codex sessions directory (default `~/.codex/sessions`). Leave empty to use the default.",
   "config.claude.extraArgs.markdownDescription": "Extra CLI arguments appended when resuming or starting Claude sessions, e.g. `--dangerously-skip-permissions` (high risk; use with care).",
   "config.codex.extraArgs.markdownDescription": "Extra CLI arguments appended when resuming or starting Codex sessions.",
-  "config.gemini.binaryPath.markdownDescription": "Gemini CLI command or executable path. An absolute path is allowed.",
-  "config.gemini.dataDir.markdownDescription": "Override the Gemini CLI data directory (default `~/.gemini`). Leave empty to use the default.",
-  "config.gemini.extraArgs.markdownDescription": "Extra CLI arguments appended when resuming or starting Gemini sessions.",
+  "config.antigravity.binaryPath.markdownDescription": "Antigravity CLI (`agy`) command or executable path. An absolute path is allowed.",
+  "config.antigravity.dataDir.markdownDescription": "Override the Antigravity CLI data directory (default `~/.gemini/antigravity-cli`). Leave empty to use the default.",
+  "config.antigravity.extraArgs.markdownDescription": "Extra CLI arguments appended when resuming or starting Antigravity sessions.",
   "config.copilot.binaryPath.markdownDescription": "GitHub Copilot CLI command or executable path. An absolute path is allowed.",
   "config.copilot.dataDir.markdownDescription": "Override the GitHub Copilot CLI data directory (default `~/.copilot`). Leave empty to use the default.",
   "config.copilot.extraArgs.markdownDescription": "Extra CLI arguments appended when resuming or starting GitHub Copilot sessions.",
@@ -54,5 +54,9 @@
   "config.openFolder.defaultTarget.currentWindow": "Open the project folder in the current window (replaces the current workspace)",
   "config.openFolder.defaultTarget.description": "Default behavior of the “Open Project Folder” command.",
   "config.transcript.maxEvents.description": "Maximum number of recent events rendered in the transcript view, to limit memory use for very large transcripts.",
+  "config.terminal.openLocation.description": "Where the agent terminal opens when resuming or starting a session.",
+  "config.terminal.openLocation.editorBeside": "Editor area, beside the active editor (opens a split on the right when an editor is open).",
+  "config.terminal.openLocation.editorActive": "Editor area, in the active editor group as a new tab. Default.",
+  "config.terminal.openLocation.panel": "Bottom integrated terminal panel.",
   "config.confirmDelete.description": "Show a confirmation dialog before deleting a session."
 }
