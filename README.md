@@ -6,6 +6,22 @@ Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, 
 
 **English** · [简体中文](#简体中文)
 
+## Screenshots / 功能截图
+
+![Session tree grouped by agent and project](resources/screenshots/session-tree.png)
+
+*Every agent, grouped by project. 所有 Agent 按项目聚合，当前工作区自动展开。*
+
+![Transcript timeline with messages, thinking and tool calls](resources/screenshots/transcript.png)
+
+*Readable transcripts with messages, thinking and tool calls. 消息、思考与工具调用时间线。*
+
+![Cross-agent session search](resources/screenshots/search.png)
+
+*Search across every agent and project. 跨 Agent、跨项目搜索。*
+
+*Screenshots use synthetic demo data. 截图使用合成演示数据，不包含真实会话内容。*
+
 ---
 
 ## English

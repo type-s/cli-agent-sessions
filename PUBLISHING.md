@@ -9,6 +9,7 @@
 |---|---|
 | `cli-agent-sessions-<version>.vsix` | VS Code 安装包，可上传 GitHub Release |
 | `resources/icon.png` | Marketplace 图标（512×512，PNG） |
+| `resources/screenshots/*.png` | README 功能截图，随 VSIX 一并打包 |
 | `README.md` | GitHub 与 Marketplace 共用的中英双语说明 |
 | `CHANGELOG.md` | 版本变更记录 |
 | `.github/workflows/release.yml` | 打 tag 后自动构建、创建 Release，可选发布 Marketplace |
@@ -61,6 +62,8 @@
 - `galleryBanner` 已设置
 - `README.md` 是中英双语
 - `CHANGELOG.md` 已更新当前版本
+- README 截图位于 `resources/screenshots/`，并已提交、推送到 GitHub。`vsce` 会把 README 中的相对图片路径改写为
+  `https://github.com/<owner>/<repo>/raw/HEAD/...`，未推送的图片在 Marketplace 上无法显示
 
 ## 2. 发布到 GitHub
 
@@ -171,6 +174,7 @@ GitHub Actions 会自动构建 `.vsix` 并创建 Release / 发布 Marketplace。
 | `ERROR: Invalid PAT` | 重新创建 PAT，Scope 勾选 **Marketplace → Manage**，Organization 选择 **All accessible organizations** |
 | `Couldn't detect the repository` | 在 `package.json` 添加 `repository`，或打包时保留 `--allow-missing-repository` |
 | README 里的相对链接失效 | Marketplace 不能访问仓库相对文件；公开 README 只使用外部链接或页面锚点 |
+| Marketplace 截图不显示 | 截图文件尚未推送到 GitHub，或 `repository` 配置与实际仓库不一致；确认 `raw/HEAD/resources/screenshots/*.png` 可访问 |
 | 图标不显示 | 确认 `package.json` 的 `icon` 指向 128×128 以上 PNG，且文件未被打包忽略 |
 | UI 语言如何切换 | 自动跟随 VS Code 显示语言；内置 English / 简体中文（zh-cn），其他语言回退英文。切换语言后重载窗口生效 |
 | 视图右上角按钮重复（两个 +、搜索、刷新） | 同时安装了旧 ID 与新 ID 的扩展；卸载旧 ID 或删除其扩展目录后重载窗口 |

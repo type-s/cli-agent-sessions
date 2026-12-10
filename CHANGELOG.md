@@ -9,6 +9,7 @@
 - Shell Integration 可用时监听命令结束事件并关闭终端；不可用时通过 shell 退出命令兜底
 - 新增 `onStartupFinished` 激活事件，用于在新窗口中完成交接恢复
 - README、中英文设置说明和自检/冒烟测试同步更新
+- README 增加会话树、转录详情和跨 Agent 搜索的功能截图，截图随 VSIX 一并打包
 
 ## 0.4.0
 
