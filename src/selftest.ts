@@ -1,8 +1,8 @@
 /**
- * 无界面自检：使用临时目录构造 Claude / Codex 数据，验证会话扫描、
- * 标题解析、转录解析、删除与命令拼接；最后只读扫描本机真实数据。
+ * Headless self-test: build Claude and Codex fixtures in temporary directories and verify session scanning,
+ * title parsing, transcript parsing, deletion and command construction; then scan real local data read-only.
  *
- * 运行：pnpm selftest
+ * Run: pnpm selftest
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -264,7 +264,7 @@ async function testClaude(): Promise<SessionInfo[]> {
     },
   ]);
 
-  // 子代理对话目录应随会话删除
+  // The subagent conversation directory should be deleted with the session
   writeJsonl(path.join(projectDir, s2, 'subagents', 'agent-1.jsonl'), [
     { type: 'user', message: { role: 'user', content: '子代理任务' } },
   ]);
@@ -340,7 +340,7 @@ async function testClaude(): Promise<SessionInfo[]> {
     '识别工具结果'
   );
 
-  // 配置清单
+  // Config list
   const userConfigs = await claudeAdapter.listConfigFiles(claudeOptions);
   assertEqual(userConfigs[0].exists, true, '用户级 settings.json 存在');
   const projectConfigs = await claudeAdapter.listConfigFiles(
@@ -357,7 +357,7 @@ async function testClaude(): Promise<SessionInfo[]> {
     '项目级配置文件存在'
   );
 
-  // 命令拼接
+  // Command construction
   const resume = claudeAdapter.resumeCommand(byId.get(s1)!, claudeOptions);
   assertEqual(
     resume,
@@ -374,7 +374,7 @@ async function testClaude(): Promise<SessionInfo[]> {
     'Claude 新会话命令'
   );
 
-  // 删除（转录 + 子代理 + history 索引）
+  // Deletion (transcript + subagents + history index)
   await claudeAdapter.deleteSession(byId.get(s2)!, claudeOptions);
   assert(!fs.existsSync(path.join(projectDir, `${s2}.jsonl`)), '删除转录文件');
   assert(!fs.existsSync(path.join(projectDir, s2)), '删除子代理目录');
@@ -386,7 +386,7 @@ async function testClaude(): Promise<SessionInfo[]> {
   const afterDelete = await claudeAdapter.listSessions(claudeOptions);
   assertEqual(afterDelete.length, 2, '删除后剩余 2 个会话');
 
-  // 目录名解码
+  // Directory name decoding
   const decoded = decodeClaudeProjectDir(
     encodeClaudeDir(demoProject),
     process.platform
@@ -527,7 +527,7 @@ async function testCodex(): Promise<void> {
     'Codex 项目级配置'
   );
 
-  // sqlite threads 索引（运行时支持 node:sqlite 时）
+  // SQLite threads index (when the runtime provides node:sqlite)
   let DatabaseSync: any;
   try {
     ({ DatabaseSync } = require('node:sqlite'));
@@ -634,7 +634,7 @@ async function testTransferAndArchive(): Promise<void> {
     const second = sessions.find((session) => session.id === id2);
     assert(first && second, '找到转移测试会话');
 
-    // 移动：转录、子代理、history 索引一起迁移
+    // Move: migrate transcript, subagents and history index together
     const moved = await transferClaudeSession(
       first!,
       opts,
@@ -692,7 +692,7 @@ async function testTransferAndArchive(): Promise<void> {
       '移动后目标项目会话数'
     );
 
-    // 复制：生成新 ID，保留源会话
+    // Copy: generate a new ID and keep the source session
     const secondAgain = sessions.find((session) => session.id === id2);
     assert(secondAgain, '复制前找到第二个会话');
     const copied = await transferClaudeSession(
@@ -767,7 +767,7 @@ async function testTransferAndArchive(): Promise<void> {
     assertEqual(manifest.sessions.length, 2, '归档 manifest 会话数');
     assertEqual(manifest.sourceProject, projectB, '归档记录来源项目');
 
-    // 导入到新项目：所有 ID 与本机已有会话冲突，生成新 ID
+    // Import into a new project: all IDs conflict with local sessions; generate new IDs
     const imported = await importProjectArchive(
       opts,
       archiveFile,
@@ -819,7 +819,7 @@ async function testTransferAndArchive(): Promise<void> {
       );
     }
 
-    // 重复导入：skip 跳过全部；newId 再次生成新副本
+    // Repeated import: skip skips all; newId generates new copies again
     const skipped = await importProjectArchive(
       opts,
       archiveFile,
@@ -991,7 +991,7 @@ async function testAdditionalAgents(): Promise<void> {
       'Antigravity 新会话命令'
     );
 
-    // GitHub Copilot CLI
+    // GitHub Copilot CLI adapter
     const copilotRoot = path.join(home, '.copilot');
     const copilotId = 'copilot-session-1';
     const copilotDir = path.join(
@@ -1063,7 +1063,7 @@ async function testAdditionalAgents(): Promise<void> {
       'Copilot resume 命令'
     );
 
-    // OpenClaude / Qoder 使用 Claude 兼容格式
+    // OpenClaude and Qoder use the Claude-compatible format
     const openclaudeId = 'openclaude-session-1';
     writeSession(
       path.join(
@@ -1340,6 +1340,73 @@ async function testHelpers(): Promise<void> {
   );
 }
 
+async function testMovedClaudeProject(): Promise<void> {
+  console.log('• 手动移动后的 Claude 项目路径');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisemove'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'newproject');
+    const oldProject = path.join(root, 'projects', 'oldproject');
+    fs.mkdirSync(project, { recursive: true });
+    const id = '99999999-9999-4999-8999-999999999999';
+    const projectDir = path.join(
+      home,
+      '.claude',
+      'projects',
+      encodeClaudeDir(project)
+    );
+    const timestamp = new Date().toISOString();
+    writeJsonl(path.join(projectDir, `${id}.jsonl`), [
+      {
+        type: 'custom-title',
+        customTitle: 'Moved project session',
+        sessionId: id,
+      },
+      {
+        type: 'user',
+        sessionId: id,
+        cwd: oldProject,
+        timestamp,
+        origin: { kind: 'human' },
+        message: { role: 'user', content: 'Continue after manual move' },
+      },
+      {
+        type: 'assistant',
+        sessionId: id,
+        timestamp,
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Continuing.' }],
+        },
+      },
+    ]);
+    writeJsonl(path.join(home, '.claude', 'history.jsonl'), [
+      {
+        display: 'Continue after manual move',
+        timestamp: Date.now(),
+        project: oldProject,
+        sessionId: id,
+      },
+    ]);
+    const options: AgentOptions = {
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'claude',
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    };
+    const sessions = await claudeAdapter.listSessions(options);
+    assertEqual(sessions.length, 1, '手动移动后仍能扫描到会话');
+    assertEqual(
+      sessions[0].projectPath,
+      project,
+      '手动移动后优先使用实际存在的新项目目录'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testResumeHandoff(): Promise<void> {
   console.log('• 跨窗口恢复交接');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
@@ -1452,6 +1519,7 @@ async function main(): Promise<void> {
     await testAdditionalAgents();
     await testTransferAndArchive();
     await testHelpers();
+    await testMovedClaudeProject();
     await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);

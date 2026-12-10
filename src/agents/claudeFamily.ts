@@ -42,20 +42,20 @@ export interface ClaudeFamilyConfig {
   id: AgentId;
   displayName: string;
   icon: string;
-  /** 配置目录名，例如 `.claude` */
+  /** Configuration directory name, for example `.claude` */
   configDirName: string;
-  /** 项目配置目录名，默认同 configDirName */
+  /** Project config directory name; defaults to configDirName */
   projectConfigDirName?: string;
-  /** 会话目录名，默认 `projects` */
+  /** Session directory name; defaults to `projects` */
   projectsSubdir?: string;
-  /** 历史索引文件，相对配置目录；为空表示不维护 */
+  /** History index file, relative to the config directory; empty means no index is maintained */
   historyFileName?: string;
-  /** 旧版索引文件，相对用户主目录；为空表示不读取 */
+  /** Legacy index file, relative to the home directory; empty means it is not read */
   legacyFileName?: string;
   defaultBinary: string;
-  /** 覆盖配置目录解析（例如 Qoder 中国版） */
+  /** Override config directory resolution (for example, the Qoder China edition) */
   rootDir?: (opts: AgentOptions) => string;
-  /** 恢复参数（不含 extraArgs） */
+  /** Resume arguments (excluding extraArgs) */
   resumeArgs: (sessionId: string) => string[];
 }
 
@@ -668,8 +668,25 @@ class ClaudeFamilyAdapter implements AgentAdapter {
         const legacyEntry = legacy.get(sessionId);
         const choice = pickTitle(meta, historyEntry, legacyEntry);
         const decoded = decodeClaudeProjectDir(dir.name, opts.platform);
+        // When a project directory is moved manually, the transcript may still contain the old cwd. Prefer the
+        // first candidate path that exists, so renaming the Claude project directory is recognized after a refresh.
+        const candidates = [
+          meta.cwd,
+          historyEntry?.project,
+          legacyEntry?.project,
+          decoded,
+        ];
         const projectPath =
-          meta.cwd || historyEntry?.project || legacyEntry?.project || decoded;
+          candidates.find(
+            (candidate): candidate is string =>
+              typeof candidate === 'string' &&
+              candidate.length > 0 &&
+              pathExists(candidate)
+          ) ||
+          meta.cwd ||
+          historyEntry?.project ||
+          legacyEntry?.project ||
+          decoded;
         const lastActive = Math.max(
           stat.mtimeMs,
           historyEntry?.lastTs ?? 0,
@@ -775,11 +792,11 @@ class ClaudeFamilyAdapter implements AgentAdapter {
       );
       await fs.promises.rm(subagentDir, { recursive: true, force: true });
     }
-    // 索引清理失败不应影响已经完成的转录删除
+    // Index cleanup failure must not affect an already completed transcript deletion
     try {
       await this.removeHistoryEntries(opts, session.id);
     } catch {
-      // 忽略只读/被占用的 history.jsonl
+      // ignore a read-only or locked history.jsonl
     }
   }
 

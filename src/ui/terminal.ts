@@ -24,11 +24,11 @@ export function createAgentTerminal(
 }
 
 export interface RunCommandOptions {
-  /** Agent 进程退出后关闭终端（依赖 Shell Integration） */
+  /** Close the terminal when the agent process exits (requires Shell Integration) */
   closeOnExit?: boolean;
 }
 
-/** 无 Shell Integration 时追加 shell 退出命令，确保 Agent 退出后终端关闭 */
+/** When Shell Integration is unavailable, append a shell exit command so the terminal closes when the agent exits */
 function shellExitSuffix(): string {
   const shell = (vscode.env.shell || '').toLowerCase();
   return /(^|[\\/])cmd\.exe$/.test(shell) ? ' & exit' : '; exit';
@@ -58,8 +58,8 @@ function watchExecutionEnd(
 }
 
 /**
- * 优先使用 shell integration 的参数化执行，避免跨 shell 的引号转义问题；
- * 终端尚未就绪或宿主不支持时退回 sendText。
+ * Prefer parameterized execution through shell integration to avoid cross-shell quoting issues;
+ * fall back to sendText when the terminal is not ready or the host does not support it.
  */
 export function runCommandInTerminal(
   terminal: vscode.Terminal,
@@ -87,7 +87,7 @@ export function runCommandInTerminal(
         }
         return;
       } catch {
-        // Shell Integration 拒绝执行时退回文本方式
+        // fall back to text when Shell Integration rejects execution
       }
     }
     sendTextFallback();

@@ -1,4 +1,4 @@
-/** 集成终端打开位置 */
+/** Integrated terminal location */
 export type TerminalOpenLocation = 'editorBeside' | 'editorActive' | 'panel';
 
 export type AgentId =
@@ -18,15 +18,15 @@ export interface SessionInfo {
   id: string;
   title: string;
   titleSource: TitleSource;
-  /** 会话所属项目目录；可能为空（旧数据无法解析） */
+  /** Project directory for the session; may be empty when legacy data cannot be resolved */
   projectPath: string;
-  /** JSONL 转录文件路径；可能为空（Codex 仅索引到线程时） */
+  /** JSONL transcript path; may be empty when Codex only indexes a thread */
   filePath: string;
-  /** 最后活动时间（epoch ms） */
+  /** Last activity time (epoch ms) */
   lastActive: number;
-  /** 文件大小（字节），0 表示无文件 */
+  /** File size in bytes; 0 means no file */
   size: number;
-  /** 来自 history 索引的用户提示词数量（近似值） */
+  /** Approximate number of user prompts from the history index */
   promptCount: number;
 }
 
@@ -51,14 +51,14 @@ export interface AgentOptions {
   platform: NodeJS.Platform;
   binaryPath: string;
   extraArgs: string[];
-  /** Agent 数据目录覆盖（由各适配器解释） */
+  /** Agent data directory override (interpreted by each adapter) */
   dataDirOverride?: string;
   maxSessionsPerProject: number;
 }
 
 export interface AgentStatus {
   found: boolean;
-  /** 从 PATH 解析到的可执行文件，找不到时为空 */
+  /** Executable resolved from PATH; empty when not found */
   resolvedPath?: string;
   dataDir: string;
   dataExists: boolean;
@@ -82,7 +82,7 @@ export interface TranscriptEvent {
 export interface TranscriptResult {
   title?: string;
   events: TranscriptEvent[];
-  /** 转录中相关事件总数（截断前） */
+  /** Total number of relevant transcript events before truncation */
   total: number;
   truncated: boolean;
 }
@@ -93,7 +93,7 @@ export interface AgentSnapshot {
   sessions: SessionInfo[];
   projects: ProjectGroup[];
   configs: ConfigFileInfo[];
-  /** 本机存在该 Agent 的配置/数据目录时才展示 */
+  /** Show only when this agent has a local config or data directory */
   configured: boolean;
   error?: string;
 }
@@ -120,6 +120,6 @@ export interface AgentAdapter {
     opts: AgentOptions,
     prompt?: string
   ): { command: string; args: string[] };
-  /** 会话文件被外部移动/改写后清空内存缓存 */
+  /** Clear in-memory caches after session files are moved or rewritten externally */
   invalidateCaches(): void;
 }

@@ -55,7 +55,7 @@ function getNodeSqlite(): any | undefined {
     const mod = require('node:sqlite');
     if (mod && typeof mod.DatabaseSync === 'function') return mod;
   } catch {
-    // 当前 VS Code 运行时未内置 node:sqlite
+    // node:sqlite is not available in this VS Code runtime
   }
   return undefined;
 }
@@ -312,7 +312,7 @@ export function codexConvertLine(obj: Record<string, any>): TranscriptEvent[] {
     }
   }
 
-  // 旧版 rollout 格式
+  // legacy rollout format
   if (type === 'prompt' && typeof obj.prompt === 'string') {
     return isUserMessageText(obj.prompt)
       ? [{ kind: 'user', text: obj.prompt, timestamp }]
@@ -646,7 +646,7 @@ class CodexAdapter implements AgentAdapter {
     }
     this.metaCache.prune(validKeys);
 
-    // 同一会话可能有多份 rollout，保留最新
+    // keep the newest rollout when a session has multiple copies
     const byId = new Map<string, SessionInfo>();
     for (const session of sessions) {
       const existing = byId.get(session.id);
@@ -713,7 +713,7 @@ class CodexAdapter implements AgentAdapter {
         last.text === event.text &&
         Math.abs((last.timestamp ?? 0) - (event.timestamp ?? 0)) <= 10_000
       ) {
-        // Codex 会同时写入 event_msg 与 response_item，跳过相邻重复项
+        // Codex writes both event_msg and response_item; skip adjacent duplicates
         return;
       }
       events.push(event);
@@ -751,7 +751,7 @@ class CodexAdapter implements AgentAdapter {
     if (file) {
       await fs.promises.rm(file, { force: true });
       this.metaCache.delete(file);
-      // 清理空的日期目录
+      // clean up empty date directories
       let dir = path.dirname(file);
       const root = path.resolve(this.dataDir(opts));
       for (let i = 0; i < 6; i += 1) {
@@ -779,7 +779,7 @@ class CodexAdapter implements AgentAdapter {
       db = new sqlite.DatabaseSync(dbPath);
       db.prepare('DELETE FROM threads WHERE id = ?').run(id);
     } catch {
-      // 数据库被占用或结构不兼容时忽略，rollout 文件已删除
+      // ignore a locked or incompatible database; the rollout file has already been removed
     } finally {
       try {
         db?.close();

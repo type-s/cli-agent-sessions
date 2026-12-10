@@ -417,7 +417,7 @@ class CopilotAdapter implements AgentAdapter {
               ? 'prompt'
               : 'id',
         projectPath: meta.cwd || workspace.cwd || workspace.git_root || '',
-        // 即使 events.jsonl 缺失也保留路径，便于删除/定位会话目录
+        // Keep the path even when events.jsonl is missing, so the session directory can still be deleted or located
         filePath: eventsFile,
         lastActive,
         size: stat?.size ?? 0,
@@ -449,7 +449,7 @@ class CopilotAdapter implements AgentAdapter {
       const record = parseJsonLine(line);
       if (!record) return;
       if (record.type === 'session.start') {
-        // 会话头不显示
+        // hide session headers
       }
       for (const event of convertCopilotEvent(record)) {
         if (!event.text && !event.toolName) continue;
@@ -503,7 +503,7 @@ class CopilotAdapter implements AgentAdapter {
   }
 
   invalidateCaches(): void {
-    // 无内存缓存
+    // no in-memory cache
   }
 }
 

@@ -148,8 +148,8 @@ export interface ProjectPathPickOptions {
 }
 
 /**
- * 选择目标项目目录：已有项目、当前工作区、浏览文件系统或手动输入。
- * 允许返回尚不存在的绝对路径，由调用方决定是否创建。
+ * Choose a target project directory from existing projects, the current workspace, the file system, or manual input.
+ * May return an absolute path that does not exist yet; the caller decides whether to create it.
  */
 export async function pickProjectPath(
   service: AgentService,

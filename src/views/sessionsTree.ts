@@ -497,8 +497,15 @@ export class SessionsTreeProvider
     this.emitter.fire(undefined);
   }
 
-  refresh(): void {
+  /**
+   * force is used for manual refresh: moving or renaming a session directory externally may leave file mtimes unchanged,
+   * so clearing only the service snapshot would keep hitting stale adapter metadata caches.
+   */
+  refresh(force = false): void {
+    if (force) this.service.invalidateAdapterCaches();
     this.service.invalidate();
+    // Session project paths may have moved externally; recompute the current-workspace projects
+    this.currentProjectKeys = undefined;
     this.emitter.fire(undefined);
   }
 

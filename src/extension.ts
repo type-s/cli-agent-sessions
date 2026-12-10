@@ -119,8 +119,8 @@ export function activate(context: vscode.ExtensionContext): void {
     watch(codexHome, 'state*.sqlite*');
   };
 
-  // 扩展会在 onStartupFinished 时激活；文件监听延迟到视图首次可见，
-  // 避免仅为跨窗口恢复而让每个窗口都创建全部监听器。
+  // The extension activates on onStartupFinished; file watchers start when the view first becomes visible,
+  // so every window does not create all watchers just for cross-window resume.
   let watchersStarted = false;
   const ensureWatchers = (): void => {
     if (watchersStarted) return;
@@ -175,7 +175,7 @@ export function activate(context: vscode.ExtensionContext): void {
         provider.resetWorkspaceContext();
       }
       if (watchersStarted) setupWatchers();
-      provider.refresh();
+      provider.refresh(true);
     }),
     {
       dispose: () => {

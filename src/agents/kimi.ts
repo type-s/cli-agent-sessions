@@ -352,7 +352,7 @@ class KimiAdapter implements AgentAdapter {
           });
         });
       } catch {
-        // fall back to directory scan
+        // fall back to directory scanning
       }
     }
     if (refs.length > 0) {
@@ -448,7 +448,7 @@ class KimiAdapter implements AgentAdapter {
           try {
             meta = await this.readMeta(wireFile, stat);
           } catch {
-            // state metadata only
+            // use state metadata only
           }
         }
         const workDir =
@@ -616,7 +616,7 @@ class KimiAdapter implements AgentAdapter {
   }
 
   invalidateCaches(): void {
-    // 无内存缓存
+    // no in-memory cache
   }
 }
 

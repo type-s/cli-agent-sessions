@@ -4,7 +4,7 @@ interface CacheEntry<T> {
   value: Promise<T>;
 }
 
-/** 以文件 mtime + size 为键的内存缓存，重复扫描时避免反复读盘。 */
+/** In-memory cache keyed by file mtime and size to avoid repeated disk reads during rescans. */
 export class FileCache<T> {
   private readonly entries = new Map<string, CacheEntry<T>>();
 

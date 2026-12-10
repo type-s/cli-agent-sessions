@@ -133,6 +133,13 @@ export class AgentService {
     this.snapshots = undefined;
   }
 
+  /** Clear adapter caches keyed by file stat (session metadata, history indexes, and so on) */
+  invalidateAdapterCaches(): void {
+    for (const adapter of adapters) {
+      adapter.invalidateCaches();
+    }
+  }
+
   async getSnapshots(force = false): Promise<AgentSnapshot[]> {
     if (force) this.snapshots = undefined;
     if (this.snapshots) return this.snapshots;
@@ -191,7 +198,7 @@ export class AgentService {
       sessions,
       projects,
       configs,
-      // 未安装且没有任何本地配置/数据的 Agent 不展示
+      // Hide agents that are not installed and have no local config or data
       configured:
         status.dataExists ||
         sessions.length > 0 ||

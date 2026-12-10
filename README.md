@@ -368,7 +368,7 @@ Example keybinding:
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
 - Antigravity, Copilot, Kimi Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
 - TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
-- Decoding a moved project from the encoded Claude project directory is ambiguous when the path contains hyphens; the extension asks for a working directory before resuming if the original path is missing.
+- After you move a Claude project folder and rename its encoded project directory manually, the extension prefers whichever recorded path actually exists, so a normal refresh picks up the new location. If the path contains hyphens, decoding from the directory name is still ambiguous; the extension asks for a working directory before resuming when no recorded path exists.
 - Session directory transfer and project ZIP archives support Claude Code only. Codex and the other agents have different storage/index models, so they cannot be relocated or restored this way.
 - Transfer and import rewrite transcripts and `history.jsonl`, but not the legacy `~/.claude.json` project history cache. Claude Code may keep showing the old project there until it refreshes its own state.
 - A single project archive is limited to 512 MB (compressed and uncompressed) to keep memory use bounded.
@@ -757,7 +757,7 @@ code --install-extension cli-agent-sessions-0.5.0.vsix
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
 - Antigravity、Copilot、Kimi Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
 - TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
-- 项目目录被移动后，含连字符的路径解码可能不准确；恢复时会提示选择工作目录
+- 手动移动 Claude 项目目录并重命名编码目录后，扩展会优先使用实际存在的路径，刷新即可识别新位置；但路径含连字符时，编码目录名的解码仍有歧义，所有候选路径都不存在时会提示选择工作目录
 - 会话目录转移与项目 ZIP 归档目前仅支持 Claude Code。Codex 及其他 Agent 的存储/索引模型不同，无法通过这种方式迁移或恢复
 - 转移与导入会改写转录和 `history.jsonl`，但不会改写旧版 `~/.claude.json` 中的项目历史缓存；Claude Code 自身刷新状态前可能仍显示旧项目
 - 单个项目归档限制为 512 MB（压缩与解压后），以控制内存占用

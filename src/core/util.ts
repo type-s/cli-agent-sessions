@@ -64,7 +64,7 @@ export function parseJsonLine(line: string): Record<string, any> | undefined {
       return value as Record<string, any>;
     }
   } catch {
-    // 跳过损坏行
+    // skip malformed lines
   }
   return undefined;
 }
@@ -92,11 +92,11 @@ async function readChunkLines(
       .split(/\r?\n/)
       .filter((line) => line.trim().length > 0);
     if (start > 0 && lines.length > 0) {
-      // 第一个行可能被截断
+      // the first line may be truncated
       lines.shift();
     }
     if (start + bytes < stat.size && lines.length > 0) {
-      // 末尾行可能被截断
+      // the last line may be truncated
       lines.pop();
     }
     return lines;
@@ -143,7 +143,7 @@ export async function atomicWriteFile(
   try {
     await fs.promises.rename(tmp, file);
   } catch (error) {
-    // Windows 上目标存在时 rename 可能失败，退化为覆盖写
+    // On Windows, rename may fail when the target exists; fall back to overwriting
     await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
     await fs.promises.writeFile(file, content, 'utf8');
     if (!(error instanceof Error)) throw error;
@@ -222,8 +222,8 @@ export function normalizePathKey(
 }
 
 /**
- * 判断会话项目目录与当前工作区目录是否相关（相等、互为父子目录）。
- * 用于在打开的工作区中自动定位并展开对应的历史会话。
+ * Return whether the session project and workspace directories are related (equal or nested).
+ * Used to locate and expand matching history when a workspace is opened.
  */
 export function isRelatedProjectPath(
   projectPath: string,
@@ -250,8 +250,8 @@ export function isRelatedProjectPath(
 }
 
 /**
- * Claude Code 把项目绝对路径编码为目录名：所有非字母数字字符替换为 `-`。
- * 例如 D:\a\b -> D--a-b，/Users/a/b -> -Users-a-b。
+ * Claude Code encodes an absolute project path as a directory name by replacing non-alphanumeric characters with `-`.
+ * For example, D:\a\b -> D--a-b and /Users/a/b -> -Users-a-b.
  */
 export function encodeClaudeProjectDir(
   projectPath: string,
@@ -274,7 +274,7 @@ export function decodeClaudeProjectDir(
     const rest = dirName.slice(1).replace(/-/g, '/');
     return `/${rest}`;
   }
-  // 非标准编码，原样返回（可能不是路径）
+  // Non-standard encoding; return as-is (it may not be a path)
   return platform === 'win32' ? dirName : dirName;
 }
 
@@ -291,7 +291,7 @@ export function isControlText(text: string): boolean {
   return false;
 }
 
-/** 用户提示词是否适合作为会话标题 */
+/** Whether a user prompt is suitable as a session title */
 export function isMeaningfulPrompt(text: string): boolean {
   const value = collapseWhitespace(text);
   if (!value) return false;
@@ -311,8 +311,8 @@ export function escapeHtml(text: string): string {
 }
 
 /**
- * 终端 shell 集成不可用时的兜底命令拼接。
- * Windows 默认按 PowerShell 处理（VS Code 默认终端）。
+ * Fallback command construction when terminal shell integration is unavailable.
+ * Treat Windows as PowerShell by default (VS Code's default terminal).
  */
 export function quoteForShell(
   arg: string,

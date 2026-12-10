@@ -329,7 +329,7 @@ class TraeAdapter implements AgentAdapter {
         last.text === event.text &&
         Math.abs((last.timestamp ?? 0) - (event.timestamp ?? 0)) <= 10_000
       ) {
-        // TRAE 会同时写入 event_msg 与 response_item，跳过相邻重复项
+        // TRAE writes both event_msg and response_item; skip adjacent duplicates
         return;
       }
       events.push(event);
@@ -384,7 +384,7 @@ class TraeAdapter implements AgentAdapter {
   }
 
   invalidateCaches(): void {
-    // 无内存缓存
+    // no in-memory cache
   }
 }
 

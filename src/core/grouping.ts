@@ -36,7 +36,7 @@ export function groupSessionsByProject(
       : t('Unknown project');
   }
 
-  // 同名项目用父目录区分
+  // Disambiguate projects with the same name using their parent directory
   const labelCount = new Map<string, number>();
   for (const group of list) {
     if (!group.path) continue;

@@ -849,7 +849,7 @@ export function registerCommands(
     vscode.commands.registerCommand(
       'cliAgents.refresh',
       run(async () => {
-        provider.refresh();
+        provider.refresh(true);
         output.appendLine('[refresh] refreshed');
       })
     ),

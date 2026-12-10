@@ -84,7 +84,7 @@ function getNodeSqlite(): any | undefined {
     const mod = require('node:sqlite');
     if (mod && typeof mod.DatabaseSync === 'function') return mod;
   } catch {
-    // 当前 VS Code 运行时未内置 node:sqlite
+    // node:sqlite is not available in this VS Code runtime
   }
   return undefined;
 }
@@ -352,7 +352,7 @@ class AntigravityAdapter implements AgentAdapter {
         }
       }
     } catch {
-      // cache is optional
+      // cache file is optional
     }
     return map;
   }
@@ -390,7 +390,7 @@ class AntigravityAdapter implements AgentAdapter {
               try {
                 workspace = fileURLToPath(uri);
               } catch {
-                // ignore malformed URI
+                // ignore malformed URIs
               }
               if (workspace) break;
             }
@@ -709,7 +709,7 @@ class AntigravityAdapter implements AgentAdapter {
   ): { command: string; args: string[] } {
     const command = (opts.binaryPath || 'agy').trim() || 'agy';
     const args = [...opts.extraArgs];
-    // agy 用 --prompt-interactive 在交互式 TUI 中带入初始提示词
+    // agy uses --prompt-interactive to pass the initial prompt into its interactive TUI
     if (prompt && prompt.trim()) {
       args.push('--prompt-interactive', prompt);
     }
@@ -717,7 +717,7 @@ class AntigravityAdapter implements AgentAdapter {
   }
 
   invalidateCaches(): void {
-    // 无内存缓存
+    // no in-memory cache
   }
 }
 

@@ -67,9 +67,9 @@ async function ensureWorkingDirectory(
 }
 
 export interface ResumeSessionOptions {
-  /** 跨窗口恢复请求的存储目录（扩展 globalStorage） */
+  /** Storage directory for cross-window resume requests (extension globalStorage) */
   handoffDir?: string;
-  /** 是否允许在项目不属于当前窗口时转交新窗口（目标窗口消费时禁用） */
+  /** Whether to hand off to a new window when the project is outside the current window (disabled in the target window) */
   allowProjectHandoff?: boolean;
 }
 
@@ -98,8 +98,8 @@ export async function resumeSessionAction(
   const targetSession: SessionInfo =
     cwd === session.projectPath ? session : { ...session, projectPath: cwd };
 
-  // 项目不在当前窗口：写入一次性交接请求，让 VS Code 新窗口打开项目，
-  // 新窗口启动后读取该请求并在正确的项目上下文中恢复会话。
+  // Project is outside the current window: write a one-shot handoff request and open the project in a new VS Code window,
+  // the new window reads the request on startup and resumes the session in the correct project context.
   if (
     options.allowProjectHandoff !== false &&
     service.resumeProjectInNewWindow &&

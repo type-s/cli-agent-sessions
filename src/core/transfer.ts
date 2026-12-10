@@ -13,7 +13,7 @@ import {
   statSafe,
 } from './util';
 
-/** 导出包格式标识；修改布局时必须同步提升版本号 */
+/** Export archive format identifier; bump the version whenever the layout changes */
 export const ARCHIVE_FORMAT = 'cli-agent-sessions/project-export';
 export const ARCHIVE_VERSION = 1;
 
@@ -32,9 +32,9 @@ export interface SessionTransferResult {
   files: number;
   rewrittenEvents: number;
   historyEntries: number;
-  /** 移动模式下源文件是否已成功删除 */
+  /** Whether the source files were removed successfully in move mode */
   sourceRemoved: boolean;
-  /** 非致命问题，例如历史索引写入失败 */
+  /** Non-fatal warning, such as a failed history index write */
   warning?: string;
 }
 
@@ -69,7 +69,7 @@ export interface ProjectImportResult {
   targetProject: string;
   newSessionIds: string[];
   historyEntries: number;
-  /** 非致命问题，例如历史索引被占用 */
+  /** Non-fatal warning, such as a locked history index */
   warning?: string;
 }
 
@@ -112,8 +112,8 @@ function assertAbsoluteProject(target: string): void {
 }
 
 /**
- * 同一项目可能已有自己的编码目录（例如包含空格或非 ASCII 字符的路径），
- * 优先复用现有会话所在目录，避免重复创建一个新目录。
+ * A project may already have its own encoded directory (for example, a path with spaces or non-ASCII characters);
+ * reuse the directory of an existing session instead of creating a duplicate.
  */
 function resolveClaudeProjectDir(
   opts: AgentOptions,
@@ -138,7 +138,7 @@ function resolveClaudeProjectDir(
 }
 
 /**
- * 逐行改写 Claude JSONL：仅修改顶层 cwd / sessionId，保留无法解析的行。
+ * Rewrite Claude JSONL line by line: change only top-level cwd and sessionId, and keep unparsable lines.
  */
 function rewriteJsonlSession(
   text: string,
@@ -193,7 +193,7 @@ async function readTextFile(file: string): Promise<string | undefined> {
 }
 
 /**
- * 移动时改写 history.jsonl 中的 project；复制时保留原条目并追加新 ID 条目。
+ * In move mode, rewrite the project field in history.jsonl; in copy mode, keep the original entry and append one with the new ID.
  */
 async function patchHistory(
   opts: AgentOptions,
@@ -321,8 +321,8 @@ async function copySessionDirectory(
 }
 
 /**
- * 把 Claude Code 会话移动或复制到另一个项目目录。
- * 目标目录按 Claude 的编码规则创建；复制会生成新的会话 ID。
+ * Move or copy a Claude Code session to another project directory.
+ * The target directory follows Claude's encoding rules; copy mode generates a new session ID.
  */
 export async function transferClaudeSession(
   session: SessionInfo,
@@ -417,7 +417,7 @@ export async function transferClaudeSession(
           });
         }
       } catch {
-        // 目标副本已经完整，源文件删除失败时保留源文件，避免数据丢失
+        // The target copy is complete; keep the source when deletion fails to avoid data loss
         sourceRemoved = false;
       }
     }
@@ -491,8 +491,8 @@ function invalidZip(): Error {
 }
 
 /**
- * 读取 ZIP 中央目录，限制解压后的总大小，避免 ZIP 炸弹耗尽内存。
- * 只支持普通 ZIP（不支持 ZIP64 / 多分卷；本扩展生成的包也不会超过 4GB）。
+ * Read the ZIP central directory and cap the uncompressed size to prevent ZIP bombs from exhausting memory.
+ * Only standard ZIP files are supported (no ZIP64 or multi-volume archives; archives produced here stay below 4 GB).
  */
 function assertZipSize(buffer: Buffer): void {
   if (buffer.length < 22) throw invalidZip();
@@ -640,7 +640,7 @@ async function readArchive(file: string): Promise<ArchiveData> {
 }
 
 /**
- * 导出一个项目的全部 Claude Code 会话（转录、子代理文件、history 索引）为 ZIP。
+ * Export all Claude Code sessions in a project (transcripts, subagent files and history index) as a ZIP.
  */
 export async function exportClaudeProject(
   opts: AgentOptions,
@@ -771,7 +771,7 @@ export async function exportClaudeProject(
   };
 }
 
-/** 只读取 manifest，用于导入前展示来源信息 */
+/** Read only the manifest to show source information before import */
 export async function inspectProjectArchive(
   file: string
 ): Promise<ProjectArchiveManifest> {
@@ -780,8 +780,8 @@ export async function inspectProjectArchive(
 }
 
 /**
- * 导入项目归档。所有 cwd / sessionId / history project 都会换算为本机目标路径；
- * 冲突时可以选择生成新 ID 或跳过。
+ * Import a project archive. Rewrite cwd, sessionId and history project entries to the local target path;
+ * on conflicts, generate new IDs or skip existing sessions.
  */
 export async function importProjectArchive(
   opts: AgentOptions,

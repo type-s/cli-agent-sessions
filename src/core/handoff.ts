@@ -6,9 +6,9 @@ import { SessionInfo } from './types';
 import { atomicWriteFile, isRelatedProjectPath, statSafe } from './util';
 
 /**
- * 恢复会话时的跨窗口交接：
- * 当前窗口不属于会话项目时，先把请求写入全局存储，再让 VS Code 在新窗口
- * 打开项目；新窗口启动后会读取并消费该请求，在目标项目中恢复会话。
+ * Cross-window handoff for resuming sessions:
+ * When the current window does not belong to the session project, write the request to global storage,
+ * open the project in a new VS Code window; the new window reads and consumes the request on startup and resumes the session in that project.
  */
 
 export const RESUME_HANDOFF_TTL_MS = 5 * 60 * 1000;
@@ -141,8 +141,8 @@ async function readHandoff(
 }
 
 /**
- * 认领一个属于当前窗口工作区的恢复请求。
- * 通过同目录 rename 实现单消费者语义，避免多个新窗口重复恢复同一个会话。
+ * Claim a resume request that belongs to the current window workspace.
+ * Use an atomic rename in the same directory for single-consumer semantics, preventing duplicate resumes.
  */
 export async function claimResumeHandoff(
   dir: string,
@@ -164,7 +164,7 @@ export async function claimResumeHandoff(
     const stat = await statSafe(file);
     if (!stat || !stat.isFile()) continue;
 
-    // 清理异常退出遗留的认领文件
+    // Clean up claimed files left behind by an abnormal exit
     if (name.includes(`${HANDOFF_SUFFIX}.claimed-`)) {
       if (now - stat.mtimeMs > RESUME_HANDOFF_TTL_MS) {
         await removeResumeHandoff(file);
@@ -182,7 +182,7 @@ export async function claimResumeHandoff(
     const result = await readHandoff(file, now);
     const handoff = result.handoff;
     if (!handoff) {
-      // 过期的请求立即清理；损坏的请求短暂保留，避免与写入竞争
+      // Remove expired requests immediately; keep malformed ones briefly to avoid racing with a write
       if (
         result.expired ||
         now - stat.mtimeMs > RESUME_HANDOFF_TTL_MS * 2
@@ -213,7 +213,7 @@ export async function claimResumeHandoff(
     try {
       await fs.promises.rename(candidate.file, claimed);
     } catch {
-      // 其他窗口已认领
+      // another window already claimed it
       continue;
     }
     const result = await readHandoff(claimed, now);

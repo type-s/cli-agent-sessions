@@ -14,7 +14,7 @@ function formatFallback(
 let translator: Translator = formatFallback;
 
 /**
- * 由扩展入口注入 vscode.l10n.t；自检/纯 Node 环境下回退为英文源字符串。
+ * Injected by the extension entry point as vscode.l10n.t; self-tests and plain Node fall back to English source strings.
  */
 export function setTranslator(fn: Translator): void {
   translator = fn;

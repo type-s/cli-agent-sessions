@@ -1,10 +1,10 @@
 /**
- * 使用最小 vscode API mock 激活 dist/extension.js，验证：
- * - 激活不抛错
- * - 23 个命令全部注册
- * - 树根节点、Agent 子节点、项目/会话节点可真实构建
+ * Activate dist/extension.js with a minimal VS Code API mock and verify:
+ * - activation does not throw
+ * - all 23 commands are registered
+ * - root, agent, project and session nodes can be built
  *
- * 运行：pnpm smoke
+ * Run: pnpm smoke
  */
 import assert from 'assert';
 import * as fs from 'fs';
@@ -307,11 +307,13 @@ async function main(): Promise<void> {
     .sort((a, b) => Number(a.size || 0) - Number(b.size || 0))[0];
 
   if (chosen) {
-    // 当前窗口已包含会话项目，恢复应在当前窗口直接创建终端
+    // The current window contains the session project; resume should create the terminal in this window
     vscodeMock.workspace.workspaceFolders = [
       { uri: vscodeMock.Uri.file(chosen.projectPath), name: 'demo', index: 0 },
     ];
-    capturedTreeProvider.resetWorkspaceContext();
+    const refresh = registered.get('cliAgents.refresh');
+    assert(refresh, 'refresh 命令');
+    await refresh!();
 
     const resume = registered.get('cliAgents.resumeSession');
     assert(resume, 'resumeSession 命令');
@@ -380,11 +382,11 @@ async function main(): Promise<void> {
       )}，转录 HTML ${html.length} 字符。`
     );
 
-    // 工作区感知：当前打开的目录应置顶并自动展开
+    // Workspace awareness: the open folder should be pinned and expanded.
+    // Do not call resetWorkspaceContext; verify that a manual refresh recomputes the current workspace.
     vscodeMock.workspace.workspaceFolders = [
       { uri: vscodeMock.Uri.file(chosen.projectPath), name: 'demo', index: 0 },
     ];
-    capturedTreeProvider.resetWorkspaceContext();
     const workspaceRoots = (await capturedTreeProvider.getChildren()) as any[];
     const currentAgent = workspaceRoots.find((root: any) =>
       root.snapshot.projects.some(
@@ -440,7 +442,7 @@ async function main(): Promise<void> {
     );
     console.log(`工作区感知：${chosen.projectPath} 自动展开并置顶。`);
 
-    // 中文本地化：复用已激活的 translator，仅替换 l10n.t 查表实现
+    // Chinese localization: reuse the activated translator and swap only the l10n.t lookup
     const zhBundle = JSON.parse(
       fs.readFileSync(
         path.join(__dirname, '..', 'l10n', 'bundle.l10n.zh-cn.json'),
@@ -468,7 +470,7 @@ async function main(): Promise<void> {
     assert(zhProjectDescription.includes('当前工作区'), '中文当前工作区');
     console.log('中文本地化：Agent/项目描述与占位符正确。');
 
-    // 会话项目不属于当前窗口：应写入交接请求并用新窗口打开项目
+    // Session project is outside the current window: write a handoff request and open the project in a new window
     vscodeMock.workspace.workspaceFolders = [
       { uri: vscodeMock.Uri.file(smokeStorage), name: 'other', index: 0 },
     ];

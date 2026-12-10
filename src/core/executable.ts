@@ -31,7 +31,7 @@ function candidateNames(
 }
 
 /**
- * 在 PATH 中解析可执行文件；不运行目标程序。
+ * Resolve an executable from PATH without running it.
  */
 export function findExecutable(
   name: string,
