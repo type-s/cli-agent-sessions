@@ -291,7 +291,8 @@ export class TranscriptPanelManager {
 
   constructor(
     private readonly service: AgentService,
-    private readonly output: vscode.OutputChannel
+    private readonly output: vscode.OutputChannel,
+    private readonly handoffDir?: string
   ) {}
 
   close(session: SessionInfo): void {
@@ -455,7 +456,9 @@ export class TranscriptPanelManager {
   ): Promise<void> {
     switch (message.command) {
       case 'resume':
-        await resumeSessionAction(session, this.service, this.output);
+        await resumeSessionAction(session, this.service, this.output, {
+          handoffDir: this.handoffDir,
+        });
         break;
       case 'openFolder':
         await openProjectAction(

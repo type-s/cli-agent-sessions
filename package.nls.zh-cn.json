@@ -58,5 +58,7 @@
   "config.terminal.openLocation.editorBeside": "编辑器区域，当前编辑器右侧（有编辑器时自动分栏）。",
   "config.terminal.openLocation.editorActive": "编辑器区域，当前活动编辑器组，以新标签页打开。默认。",
   "config.terminal.openLocation.panel": "底部集成终端面板。",
+  "config.terminal.closeOnAgentExit.description": "CLI 进程退出后自动关闭对应的 Agent 终端。",
+  "config.session.openProjectInNewWindow.description": "恢复的会话不属于当前 VS Code 窗口的项目时，先在新窗口打开该项目目录，并在新窗口中恢复会话。",
   "config.confirmDelete.description": "删除会话前显示确认对话框。"
 }

@@ -58,5 +58,7 @@
   "config.terminal.openLocation.editorBeside": "Editor area, beside the active editor (opens a split on the right when an editor is open).",
   "config.terminal.openLocation.editorActive": "Editor area, in the active editor group as a new tab. Default.",
   "config.terminal.openLocation.panel": "Bottom integrated terminal panel.",
+  "config.terminal.closeOnAgentExit.description": "Automatically close the agent terminal after the CLI process exits.",
+  "config.session.openProjectInNewWindow.description": "When resuming a session whose project folder is not part of the current VS Code window, open that folder in a new window and resume the session there.",
   "config.confirmDelete.description": "Show a confirmation dialog before deleting a session."
 }

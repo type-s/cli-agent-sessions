@@ -17,7 +17,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Session tree** — Agent → project → session, grouped by project and sorted by recent activity.
 - **Workspace-aware** — if the folder you currently have open has session history, that project is pinned to the top and expanded automatically, so the current project's conversations are visible immediately.
 - **Bilingual UI** — English and Simplified Chinese, automatically following VS Code's display language.
-- **One-click resume** — opens a terminal in the current window with the session's working directory and resumes the conversation. The same workflow as IntelliJ IDEA's **Agent Sessions**, now in VS Code.
+- **One-click resume** — opens a terminal in the session's working directory and resumes the conversation. If the project is not in the current window, it opens the project in a new window and resumes there automatically; the terminal closes when the agent exits. The same workflow as IntelliJ IDEA's **Agent Sessions**, now in VS Code.
 - **One-click open folder** — open the project in the current window or a new one.
 - **Move & copy sessions** — relocate a Claude Code conversation to another project directory, or clone it with a new session ID.
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
@@ -43,10 +43,11 @@ Config files                        1 of 2 created
 
 1. Expand the session tree and find the conversation you want.
 2. Hover the session and click **▶** (or use the context menu).
-3. A terminal opens in the current window, `cd`s into the project, and runs the agent's resume command.
+3. If the session's project folder is not part of the current VS Code window, the project opens in a new window and the conversation resumes there. Otherwise a terminal opens in the current window, `cd`s into the project, and runs the agent's resume command.
 4. The conversation continues exactly where it stopped.
+5. When you exit the agent, its terminal closes automatically. Set `cliAgents.terminal.closeOnAgentExit` to `false` to keep it open.
 
-Sessions record their own project directory. If that directory has been moved or deleted, CLI Agent Sessions asks you to pick a working directory instead of failing silently.
+Sessions record their own project directory. If that directory has been moved or deleted, CLI Agent Sessions asks you to pick a working directory instead of failing silently. Cross-window handoff uses a short-lived request in the extension's global storage; it is deleted once consumed.
 
 ### Move sessions and import/export
 
@@ -79,7 +80,9 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | **Unified session tree** | Groups every agent's sessions by project, shows session count, last activity and prompt count, and sorts by recent activity. | Open the **CLI Agent Sessions** view. |
 | **Workspace-aware view** | If the open folder has history, the matching agent and project move to the top and expand automatically. Manual collapse is remembered. | Open a project folder; no setup needed. |
 | **Search across agents** | Fuzzy search over session titles, project paths, session IDs and agent names. Each result can be resumed, opened as a transcript, or opened as a project. | View-title search icon or `CLI Agent Sessions: Search Sessions`. |
-| **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. By default it opens as a terminal tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
+| **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. If the project is not part of the current window, it first opens the project in a new window and resumes there. By default the terminal opens as a tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
+| **Cross-window resume** | Resuming a session whose project is not open in the current window opens that folder in a new window and resumes the conversation there automatically. | Click **▶**; disable with setting `cliAgents.session.openProjectInNewWindow`. |
+| **Auto-close on exit** | Closes the agent terminal when the CLI process exits, so the editor area stays tidy after `/exit` or Ctrl+C. | Setting `cliAgents.terminal.closeOnAgentExit` (on by default). |
 | **Terminal placement** | Default: active editor group (no automatic split). Alternatives: right-side editor split or bottom integrated terminal panel. | Setting `cliAgents.terminal.openLocation`. |
 | **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
 | **Readable transcripts** | Renders user/assistant messages, thinking, tool calls and tool results as a timeline with Markdown and collapsible tool details. Very large transcripts keep the most recent events. | Click a session. |
@@ -225,7 +228,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.4.0.vsix
+code --install-extension cli-agent-sessions-0.5.0.vsix
 ```
 
 **From source**
@@ -233,14 +236,14 @@ code --install-extension cli-agent-sessions-0.4.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.4.0.vsix
+code --install-extension cli-agent-sessions-0.5.0.vsix
 ```
 
 ### Quick start
 
 1. Click the **CLI Agent Sessions** icon in the Activity Bar. If the current workspace has session history, its project is expanded and listed first automatically.
 2. Expand an installed agent, then a project.
-3. Click a session to read its transcript; hover it and click **▶** to resume in a terminal. By default the terminal opens as a new tab in the current editor group; change `cliAgents.terminal.openLocation` to use a right-side split or the bottom panel instead.
+3. Click a session to read its transcript; hover it and click **▶** to resume in a terminal. If the session's project is not open in the current window, VS Code opens it in a new window and resumes there. The terminal closes automatically when the agent exits. By default it opens as a new tab in the current editor group; change `cliAgents.terminal.openLocation` to use a right-side split or the bottom panel instead.
 4. Use the search icon in the view title, or run the session search command from the Command Palette, to search all agents' sessions.
 
 ### Sidebar actions
@@ -324,6 +327,8 @@ Example keybinding:
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
 | `cliAgents.transcript.maxEvents` | `2000` | Maximum recent events rendered in the transcript view |
 | `cliAgents.terminal.openLocation` | `editorActive` | Terminal placement: active editor group as a tab (`editorActive`), right-side editor split (`editorBeside`), or bottom panel (`panel`) |
+| `cliAgents.terminal.closeOnAgentExit` | `true` | Close the agent terminal when the CLI process exits |
+| `cliAgents.session.openProjectInNewWindow` | `true` | When the session's project is not in the current window, open it in a new window and resume there |
 | `cliAgents.confirmDelete` | `true` | Show a confirmation before deleting a session |
 
 ### Privacy and safety
@@ -335,6 +340,7 @@ Example keybinding:
 - Deleting a session requires explicit confirmation by default. Claude deletion removes the transcript, subagent transcripts, and the `history.jsonl` index entry; Codex deletion removes the rollout and best-effort removes the `threads` row.
 - Export archives are written only to the location you choose. They contain complete transcripts and tool output, so treat them as sensitive files.
 - Imported archives are validated (format, size, path traversal, decompressed size) before anything is written.
+- Cross-window resume writes a short-lived request to the extension's global storage; it is atomically consumed once and removed.
 - `extraArgs` can pass dangerous flags (for example, skipping permission prompts). Nothing is added by default.
 
 ### Known limitations
@@ -371,7 +377,7 @@ Press `F5` in VS Code to launch the Extension Development Host.
 src/
   extension.ts             activation, tree view, watchers, settings
   commands.ts              command handlers and argument coercion
-  core/                    adapters contract, service, grouping, i18n, transfer/archive, utilities
+  core/                    adapters contract, service, grouping, i18n, cross-window handoff, transfer/archive, utilities
   agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot and Kimi adapters
   views/sessionsTree.ts    sidebar tree
   ui/                      terminal, actions, pickers, transcript Webview
@@ -398,7 +404,9 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **历史会话树**：Agent → 项目 → 会话，按项目聚合、按最近活动排序
 - **工作区感知**：当前打开的文件夹若有历史会话，对应项目会自动置顶并展开，直接显示当前项目的历史会话；手动折叠后会尊重你的选择
 - **中英双语 UI**：自动跟随 VS Code 显示语言，支持 English / 简体中文
-- **一键恢复**：在当前窗口打开集成终端，进入会话所属项目目录并执行该 Agent 的原生恢复命令；类似 IntelliJ IDEA 的 **Agent Sessions**
+- **一键恢复**：进入会话所属项目目录并执行该 Agent 的原生恢复命令；类似 IntelliJ IDEA 的 **Agent Sessions**
+- **自动跨窗口恢复**：会话项目不在当前窗口时，自动在新窗口打开项目并继续恢复会话
+- **退出自动关闭终端**：Agent 进程退出后自动关闭对应终端，保持编辑器区域整洁
 - **一键打开目录**：在当前窗口或新窗口打开会话所属项目
 - **会话目录转移**：把 Claude Code 会话移动或复制到其他项目目录；复制会生成新的会话 ID
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
@@ -424,10 +432,11 @@ Antigravity CLI                          已安装 · 2 个会话
 
 1. 展开侧边栏中的历史会话树，找到目标对话
 2. 悬停会话并点击 **▶**，或使用右键菜单「在终端恢复会话」
-3. 当前窗口自动创建集成终端，工作目录设为项目目录，执行恢复命令
+3. 如果会话项目不在当前窗口中，VS Code 会先在新窗口打开该项目并继续恢复；否则在当前窗口创建集成终端，工作目录设为项目目录并执行恢复命令
 4. 对话从上次中断处继续
+5. 退出 Agent 后对应终端自动关闭；可通过 `cliAgents.terminal.closeOnAgentExit` 保持终端
 
-每个会话都记录了自己的项目目录。如果目录已被移动或删除，扩展会提示你选择替代工作目录，而不是静默失败。
+每个会话都记录了自己的项目目录。如果目录已被移动或删除，扩展会提示你选择替代工作目录，而不是静默失败。跨窗口恢复会在扩展全局存储中写入一次性交接请求，被新窗口认领后立即删除。
 
 ### 会话目录转移与导入导出
 
@@ -460,7 +469,9 @@ Antigravity CLI                          已安装 · 2 个会话
 | **统一会话树** | 按 Agent → 项目 → 会话组织，显示会话数、最后活动和提示词数量，并按最近活动排序。 | 打开 **CLI Agent Sessions** 视图。 |
 | **工作区感知** | 当前打开的目录有历史会话时，对应 Agent/项目自动置顶并展开；手动折叠后保持折叠。 | 打开项目目录即可，无需配置。 |
 | **跨 Agent 搜索** | 按会话标题、项目路径、会话 ID、Agent 名称模糊搜索；结果中可直接恢复、查看转录或打开目录。 | 视图标题搜索图标，或命令 `CLI Agent Sessions: 搜索历史会话`。 |
-| **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
+| **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。如果项目不在当前窗口，会先在新窗口打开项目并在那里恢复。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
+| **跨窗口恢复** | 会话项目不在当前窗口时，自动在新窗口打开该项目并继续恢复会话。 | 点击 **▶**；可通过 `cliAgents.session.openProjectInNewWindow` 关闭。 |
+| **退出自动关闭** | Agent 进程退出后自动关闭对应终端，`/exit` 或 Ctrl+C 后不留下空终端。 | 设置 `cliAgents.terminal.closeOnAgentExit`（默认开启）。 |
 | **终端位置** | 默认当前编辑器组（不自动分栏）；可选右侧编辑器分栏或底部集成终端面板。 | 设置 `cliAgents.terminal.openLocation`。 |
 | **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
 | **转录详情** | 以时间线展示用户/助手消息、思考过程、工具调用和工具结果，支持 Markdown 与可折叠工具详情；超大转录保留最近事件。 | 单击会话。 |
@@ -606,7 +617,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.4.0.vsix
+code --install-extension cli-agent-sessions-0.5.0.vsix
 ```
 
 **从源码构建**
@@ -614,14 +625,14 @@ code --install-extension cli-agent-sessions-0.4.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.4.0.vsix
+code --install-extension cli-agent-sessions-0.5.0.vsix
 ```
 
 ### 快速开始
 
 1. 点击活动栏中的 **CLI Agent Sessions** 图标。当前工作区若有会话历史，对应项目会自动展开并排在最前
 2. 展开任意已安装的 Agent，再展开项目
-3. 单击会话查看转录；悬停并点击 **▶** 在终端恢复。默认终端以新标签页出现在当前编辑器组；可通过 `cliAgents.terminal.openLocation` 改为右侧分栏或底部面板
+3. 单击会话查看转录；悬停并点击 **▶** 在终端恢复。会话项目不在当前窗口时，VS Code 会自动在新窗口打开项目并继续恢复；Agent 退出后终端自动关闭。默认终端以新标签页出现在当前编辑器组；可通过 `cliAgents.terminal.openLocation` 改为右侧分栏或底部面板
 4. 点击视图标题栏的搜索图标，或在命令面板执行 `CLI Agent Sessions: 搜索历史会话`，搜索全部 Agent 的会话
 
 ### 侧边栏操作
@@ -705,6 +716,8 @@ code --install-extension cli-agent-sessions-0.4.0.vsix
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
 | `cliAgents.transcript.maxEvents` | `2000` | 会话详情最多渲染的最近事件数 |
 | `cliAgents.terminal.openLocation` | `editorActive` | 终端位置：当前编辑器组新标签页（`editorActive`）、右侧编辑器分栏（`editorBeside`）、底部面板（`panel`） |
+| `cliAgents.terminal.closeOnAgentExit` | `true` | Agent 进程退出后自动关闭对应终端 |
+| `cliAgents.session.openProjectInNewWindow` | `true` | 会话项目不在当前窗口时，在新窗口打开项目并在那里恢复 |
 | `cliAgents.confirmDelete` | `true` | 删除会话前是否确认 |
 
 ### 隐私与安全
@@ -716,6 +729,7 @@ code --install-extension cli-agent-sessions-0.4.0.vsix
 - 默认删除前需要确认：Claude 会删除转录、子代理转录和 `history.jsonl` 索引；Codex 会删除 rollout，并尽力删除 `threads` 行
 - 导出归档只会写入你选择的位置；归档包含完整对话和工具输出，请按敏感文件处理
 - 导入归档会在写入前校验格式、大小、路径穿越与解压后体积
+- 跨窗口恢复仅在扩展全局存储中写入短期交接请求，被认领一次后立即删除
 - `extraArgs` 可传入危险参数（例如跳过权限确认），扩展默认不添加任何额外参数
 
 ### 已知限制
@@ -752,7 +766,7 @@ pnpm package      # 类型检查、l10n 校验、打包并生成 VSIX
 src/
   extension.ts             激活、树视图、文件监听、配置变更
   commands.ts              命令处理与参数归一化
-  core/                    适配器契约、服务、项目聚合、i18n、转移与归档、通用工具
+  core/                    适配器契约、服务、项目聚合、i18n、跨窗口交接、转移与归档、通用工具
   agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi 适配器
   views/sessionsTree.ts    侧边栏树
   ui/                      终端执行、动作、选择器、转录 Webview

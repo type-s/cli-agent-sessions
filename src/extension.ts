@@ -1,9 +1,11 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentService } from './core/agentService';
-import { setTranslator } from './core/i18n';
+import { claimResumeHandoff } from './core/handoff';
+import { setTranslator, t } from './core/i18n';
 import { registerCommands } from './commands';
 import { SessionsTreeProvider } from './views/sessionsTree';
+import { resumeSessionAction } from './ui/actions';
 import { TranscriptPanelManager } from './ui/transcriptPanel';
 
 let output: vscode.OutputChannel | undefined;
@@ -16,6 +18,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const service = new AgentService();
   const provider = new SessionsTreeProvider(service, channel);
+  const handoffDir = path.join(
+    context.globalStorageUri.fsPath,
+    'resume-handoff'
+  );
   const treeView = vscode.window.createTreeView('cliAgentsSessions', {
     treeDataProvider: provider,
     showCollapseAll: true,
@@ -31,8 +37,14 @@ export function activate(context: vscode.ExtensionContext): void {
     )
   );
 
-  const panels = new TranscriptPanelManager(service, channel);
-  registerCommands(context, { service, provider, panels, output: channel });
+  const panels = new TranscriptPanelManager(service, channel, handoffDir);
+  registerCommands(context, {
+    service,
+    provider,
+    panels,
+    output: channel,
+    handoffDir,
+  });
 
   const watcherDisposables: vscode.Disposable[] = [];
   let refreshTimer: NodeJS.Timeout | undefined;
@@ -107,7 +119,52 @@ export function activate(context: vscode.ExtensionContext): void {
     watch(codexHome, 'state*.sqlite*');
   };
 
-  setupWatchers();
+  // 扩展会在 onStartupFinished 时激活；文件监听延迟到视图首次可见，
+  // 避免仅为跨窗口恢复而让每个窗口都创建全部监听器。
+  let watchersStarted = false;
+  const ensureWatchers = (): void => {
+    if (watchersStarted) return;
+    watchersStarted = true;
+    setupWatchers();
+  };
+  context.subscriptions.push(
+    treeView.onDidChangeVisibility(() => {
+      if (treeView.visible) ensureWatchers();
+    })
+  );
+  if (treeView.visible) ensureWatchers();
+
+  const resumeHandedOffSession = async (): Promise<void> => {
+    const workspacePaths = (vscode.workspace.workspaceFolders ?? []).map(
+      (folder) => folder.uri.fsPath
+    );
+    if (workspacePaths.length === 0) return;
+    const claimed = await claimResumeHandoff(handoffDir, workspacePaths);
+    if (!claimed) return;
+    channel.appendLine(
+      `[handoff] claimed ${claimed.session.agent} session=${claimed.session.id} project=${claimed.session.projectPath}`
+    );
+    try {
+      const snapshot = await service.getSnapshot(claimed.session.agent);
+      const current = snapshot?.sessions.find(
+        (session) => session.id === claimed.session.id
+      );
+      const session = current
+        ? { ...current, projectPath: claimed.session.projectPath }
+        : claimed.session;
+      await resumeSessionAction(session, service, channel, {
+        handoffDir,
+        allowProjectHandoff: false,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      channel.appendLine(`[handoff] failed: ${message}`);
+      void vscode.window.showErrorMessage(
+        t('Failed to resume the handed-off session: {0}', message)
+      );
+    }
+  };
+  void resumeHandedOffSession();
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -117,7 +174,7 @@ export function activate(context: vscode.ExtensionContext): void {
       ) {
         provider.resetWorkspaceContext();
       }
-      setupWatchers();
+      if (watchersStarted) setupWatchers();
       provider.refresh();
     }),
     {

@@ -2,7 +2,7 @@
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
   "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -65,7 +65,8 @@
   "main": "./dist/extension.js",
   "l10n": "./l10n",
   "activationEvents": [
-    "onView:cliAgentsSessions"
+    "onView:cliAgentsSessions",
+    "onStartupFinished"
   ],
   "capabilities": {
     "virtualWorkspaces": false,
@@ -632,6 +633,16 @@
           ],
           "default": "editorActive",
           "description": "%config.terminal.openLocation.description%"
+        },
+        "cliAgents.terminal.closeOnAgentExit": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.terminal.closeOnAgentExit.description%"
+        },
+        "cliAgents.session.openProjectInNewWindow": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.session.openProjectInNewWindow.description%"
         },
         "cliAgents.confirmDelete": {
           "type": "boolean",

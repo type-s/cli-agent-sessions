@@ -207,5 +207,7 @@
   "{0} sessions (Enter to continue)": "{0} sessions (Enter to continue)",
   "The session ID contains unsupported characters and cannot be transferred.": "The session ID contains unsupported characters and cannot be transferred.",
   "The sessions were imported, but the history index could not be updated: {0}": "The sessions were imported, but the history index could not be updated: {0}",
-  "This removes the local session transcript and any subagent files.": "This removes the local session transcript and any subagent files."
+  "This removes the local session transcript and any subagent files.": "This removes the local session transcript and any subagent files.",
+  "Opening the project in a new window and resuming the session…": "Opening the project in a new window and resuming the session…",
+  "Failed to resume the handed-off session: {0}": "Failed to resume the handed-off session: {0}"
 }

@@ -76,8 +76,8 @@ git push -u origin main
 创建版本 tag 并推送：
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 推送 tag 后，`.github/workflows/release.yml` 会：
@@ -109,13 +109,13 @@ pnpm exec vsce login thinkdream
 发布刚生成的 VSIX：
 
 ```bash
-pnpm exec vsce publish --packagePath cli-agent-sessions-0.4.0.vsix
+pnpm exec vsce publish --packagePath cli-agent-sessions-0.5.0.vsix
 ```
 
 或者让 vsce 自动递增版本并发布（会同时提交版本变更，需要干净工作区）：
 
 ```bash
-pnpm exec vsce publish patch   # 0.4.0 -> 0.4.1
+pnpm exec vsce publish patch   # 0.5.0 -> 0.5.1
 pnpm exec vsce publish minor
 ```
 
@@ -145,8 +145,8 @@ pnpm exec vsce publish minor
 
 ```bash
 # 1. 修改代码后更新版本与 CHANGELOG
-#    package.json version: 0.4.1
-#    CHANGELOG.md 增加 0.4.1 条目
+#    package.json version: 0.5.1
+#    CHANGELOG.md 增加 0.5.1 条目
 
 # 2. 本地验证
 pnpm typecheck
@@ -156,8 +156,8 @@ pnpm package
 
 # 3. 提交并打 tag
 git add .
-git commit -m "release: v0.4.1"
-git tag v0.4.1
+git commit -m "release: v0.5.1"
+git tag v0.5.1
 git push origin main --tags
 ```
 

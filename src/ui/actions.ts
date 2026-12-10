@@ -2,9 +2,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentService } from '../core/agentService';
+import {
+  createResumeHandoff,
+  removeResumeHandoff,
+} from '../core/handoff';
 import { t } from '../core/i18n';
 import { ConfigFileInfo, SessionInfo } from '../core/types';
-import { truncate } from '../core/util';
+import { isRelatedProjectPath, truncate } from '../core/util';
 import { createAgentTerminal, runCommandInTerminal } from './terminal';
 
 function isDirectory(target: string): boolean {
@@ -62,15 +66,68 @@ async function ensureWorkingDirectory(
   return picked?.[0]?.fsPath;
 }
 
+export interface ResumeSessionOptions {
+  /** 跨窗口恢复请求的存储目录（扩展 globalStorage） */
+  handoffDir?: string;
+  /** 是否允许在项目不属于当前窗口时转交新窗口（目标窗口消费时禁用） */
+  allowProjectHandoff?: boolean;
+}
+
+function isProjectInCurrentWindow(projectPath: string): boolean {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  return folders.some((folder) =>
+    isRelatedProjectPath(
+      projectPath,
+      folder.uri.fsPath,
+      process.platform
+    )
+  );
+}
+
 export async function resumeSessionAction(
   session: SessionInfo,
   service: AgentService,
-  output: vscode.OutputChannel
+  output: vscode.OutputChannel,
+  options: ResumeSessionOptions = {}
 ): Promise<void> {
   const adapter = service.adapterFor(session.agent);
   const opts = service.optionsFor(session.agent);
-  const snapshot = await service.getSnapshot(session.agent);
 
+  const cwd = await ensureWorkingDirectory(session);
+  if (!cwd) return;
+  const targetSession: SessionInfo =
+    cwd === session.projectPath ? session : { ...session, projectPath: cwd };
+
+  // 项目不在当前窗口：写入一次性交接请求，让 VS Code 新窗口打开项目，
+  // 新窗口启动后读取该请求并在正确的项目上下文中恢复会话。
+  if (
+    options.allowProjectHandoff !== false &&
+    service.resumeProjectInNewWindow &&
+    options.handoffDir &&
+    !isProjectInCurrentWindow(cwd)
+  ) {
+    const handoffFile = await createResumeHandoff(
+      options.handoffDir,
+      targetSession
+    );
+    try {
+      await openProjectAction(cwd, true);
+    } catch (error) {
+      await removeResumeHandoff(handoffFile);
+      throw error;
+    }
+    log(
+      output,
+      `handoff ${adapter.id} session=${session.id} cwd=${cwd} file=${handoffFile}`
+    );
+    vscode.window.setStatusBarMessage(
+      t('Opening the project in a new window and resuming the session…'),
+      5000
+    );
+    return;
+  }
+
+  const snapshot = await service.getSnapshot(session.agent);
   if (snapshot && !snapshot.status.found) {
     const runAnyway = t('Run anyway');
     const openSettings = t('Open Settings');
@@ -93,9 +150,6 @@ export async function resumeSessionAction(
     if (choice !== runAnyway) return;
   }
 
-  const cwd = await ensureWorkingDirectory(session);
-  if (!cwd) return;
-
   const terminal = createAgentTerminal(
     `${adapter.displayName} · ${terminalTitle(session.title)}`,
     cwd,
@@ -103,8 +157,10 @@ export async function resumeSessionAction(
     service.terminalOpenLocation
   );
   terminal.show();
-  const command = adapter.resumeCommand(session, opts);
-  runCommandInTerminal(terminal, command.command, command.args);
+  const command = adapter.resumeCommand(targetSession, opts);
+  runCommandInTerminal(terminal, command.command, command.args, {
+    closeOnExit: service.closeTerminalOnAgentExit,
+  });
   log(
     output,
     `resume ${adapter.id} session=${session.id} cwd=${cwd} command=${command.command} ${command.args.join(' ')}`

@@ -54,6 +54,7 @@ interface CommandDependencies {
   provider: SessionsTreeProvider;
   panels: TranscriptPanelManager;
   output: vscode.OutputChannel;
+  handoffDir?: string;
 }
 
 function asSession(value: unknown): SessionInfo | undefined {
@@ -189,7 +190,7 @@ export function registerCommands(
   context: vscode.ExtensionContext,
   deps: CommandDependencies
 ): void {
-  const { service, provider, panels, output } = deps;
+  const { service, provider, panels, output, handoffDir } = deps;
 
   const run =
     (fn: (...args: any[]) => Promise<void>) =>
@@ -212,7 +213,9 @@ export function registerCommands(
     picked: PickedSessionAction
   ): Promise<void> => {
     if (picked.action === 'resume') {
-      await resumeSessionAction(picked.session, service, output);
+      await resumeSessionAction(picked.session, service, output, {
+        handoffDir,
+      });
     } else if (picked.action === 'transcript') {
       await panels.show(picked.session);
     } else {
@@ -240,7 +243,7 @@ export function registerCommands(
   const resumeSession = async (arg?: unknown): Promise<void> => {
     const session = asSession(arg);
     if (session) {
-      await resumeSessionAction(session, service, output);
+      await resumeSessionAction(session, service, output, { handoffDir });
       return;
     }
     if ((await service.allSessions()).length === 0) {
@@ -321,7 +324,9 @@ export function registerCommands(
     );
     terminal.show();
     const command = adapter.newSessionCommand(opts, prompt.trim() || undefined);
-    runCommandInTerminal(terminal, command.command, command.args);
+    runCommandInTerminal(terminal, command.command, command.args, {
+      closeOnExit: service.closeTerminalOnAgentExit,
+    });
     output.appendLine(
       `[new-session] agent=${agentId} cwd=${projectPath} command=${command.command} ${command.args.join(' ')}`
     );

@@ -113,6 +113,22 @@ export class AgentService {
       : 'editorActive';
   }
 
+  get closeTerminalOnAgentExit(): boolean {
+    return (
+      vscode.workspace
+        .getConfiguration(SETTINGS_SECTION)
+        .get<boolean>('terminal.closeOnAgentExit', true) !== false
+    );
+  }
+
+  get resumeProjectInNewWindow(): boolean {
+    return (
+      vscode.workspace
+        .getConfiguration(SETTINGS_SECTION)
+        .get<boolean>('session.openProjectInNewWindow', true) !== false
+    );
+  }
+
   invalidate(): void {
     this.snapshots = undefined;
   }

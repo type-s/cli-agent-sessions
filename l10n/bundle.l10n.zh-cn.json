@@ -207,5 +207,7 @@
   "{0} sessions (Enter to continue)": "{0} 个会话（回车继续）",
   "The session ID contains unsupported characters and cannot be transferred.": "会话 ID 包含不支持的字符，无法转移。",
   "The sessions were imported, but the history index could not be updated: {0}": "会话已导入，但历史索引无法更新：{0}",
-  "This removes the local session transcript and any subagent files.": "将删除本地会话转录及子代理文件。"
+  "This removes the local session transcript and any subagent files.": "将删除本地会话转录及子代理文件。",
+  "Opening the project in a new window and resuming the session…": "正在新窗口中打开项目并恢复会话…",
+  "Failed to resume the handed-off session: {0}": "恢复交接的会话失败：{0}"
 }

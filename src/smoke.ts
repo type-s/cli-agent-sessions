@@ -8,6 +8,7 @@
  */
 import assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { isRelatedProjectPath } from './core/util';
 
@@ -61,12 +62,12 @@ class MockRelativePattern {
 const registered = new Map<string, (...args: any[]) => any>();
 let capturedTreeProvider: any;
 let capturedPanel: any;
-const launchedTerminals: Array<{
-  options: any;
-  command: string;
-  args: string[];
-}> = [];
+const launchedTerminals: any[] = [];
 const executedCommands: Array<{ command: string; args: any[] }> = [];
+const endExecutionListeners = new Set<(event: any) => void>();
+const smokeStorage = fs.mkdtempSync(
+  path.join(os.tmpdir(), 'cli-agent-sessions-smoke-')
+);
 
 const vscodeMock: any = {
   EventEmitter: MockEventEmitter,
@@ -111,25 +112,44 @@ const vscodeMock: any = {
     },
     onDidChangeTerminalShellIntegration: () => ({ dispose() {} }),
     onDidCloseTerminal: () => ({ dispose() {} }),
+    onDidEndTerminalShellExecution: (listener: (event: any) => void) => {
+      endExecutionListeners.add(listener);
+      return {
+        dispose() {
+          endExecutionListeners.delete(listener);
+        },
+      };
+    },
     createTerminal: (options: any) => {
-      const launched = {
+      const launched: any = {
         options,
         command: '',
         args: [] as string[],
+        disposed: false,
+        execution: undefined,
+        terminal: undefined,
       };
-      launchedTerminals.push(launched);
-      return {
+      const terminal: any = {
         show() {},
         sendText(command: string) {
           launched.command = command;
+        },
+        dispose() {
+          launched.disposed = true;
         },
         shellIntegration: {
           executeCommand(command: string, args: string[]) {
             launched.command = command;
             launched.args = args;
+            const execution = {};
+            launched.execution = execution;
+            return execution;
           },
         },
       };
+      launched.terminal = terminal;
+      launchedTerminals.push(launched);
+      return terminal;
     },
     showInformationMessage: async () => undefined,
     showWarningMessage: async () => 'Run anyway',
@@ -176,6 +196,7 @@ const vscodeMock: any = {
   },
   env: {
     language: 'en',
+    shell: 'pwsh',
     clipboard: { writeText: async () => undefined },
     openExternal: async () => true,
   },
@@ -210,6 +231,7 @@ async function main(): Promise<void> {
   const context = {
     subscriptions: [] as any[],
     extensionUri: vscodeMock.Uri.file(path.join(__dirname, '..')),
+    globalStorageUri: vscodeMock.Uri.file(smokeStorage),
   };
   extension.activate(context);
   assert(context.subscriptions.length > 0, '注册了 subscriptions');
@@ -285,6 +307,12 @@ async function main(): Promise<void> {
     .sort((a, b) => Number(a.size || 0) - Number(b.size || 0))[0];
 
   if (chosen) {
+    // 当前窗口已包含会话项目，恢复应在当前窗口直接创建终端
+    vscodeMock.workspace.workspaceFolders = [
+      { uri: vscodeMock.Uri.file(chosen.projectPath), name: 'demo', index: 0 },
+    ];
+    capturedTreeProvider.resetWorkspaceContext();
+
     const resume = registered.get('cliAgents.resumeSession');
     assert(resume, 'resumeSession 命令');
     await resume!(chosen);
@@ -305,6 +333,19 @@ async function main(): Promise<void> {
       launched.args.includes(chosen.id) ||
         launched.args.some((arg: string) => arg.includes(chosen.id)),
       '恢复参数包含会话 ID'
+    );
+    assert(launched.execution, '通过 Shell Integration 执行恢复命令');
+    for (const listener of [...endExecutionListeners]) {
+      listener({
+        terminal: launched.terminal,
+        execution: launched.execution,
+        exitCode: 0,
+      });
+    }
+    assert.strictEqual(
+      launched.disposed,
+      true,
+      'Agent 退出后自动关闭终端'
     );
 
     const openFolder = registered.get('cliAgents.openProjectCurrentWindow');
@@ -426,6 +467,43 @@ async function main(): Promise<void> {
     assert(zhProjectDescription.includes('个会话'), '中文会话数量');
     assert(zhProjectDescription.includes('当前工作区'), '中文当前工作区');
     console.log('中文本地化：Agent/项目描述与占位符正确。');
+
+    // 会话项目不属于当前窗口：应写入交接请求并用新窗口打开项目
+    vscodeMock.workspace.workspaceFolders = [
+      { uri: vscodeMock.Uri.file(smokeStorage), name: 'other', index: 0 },
+    ];
+    capturedTreeProvider.resetWorkspaceContext();
+    executedCommands.length = 0;
+    const terminalsBefore = launchedTerminals.length;
+    await resume!(chosen);
+    assert.strictEqual(
+      launchedTerminals.length,
+      terminalsBefore,
+      '跨项目恢复不在当前窗口创建终端'
+    );
+    const opened = executedCommands.find(
+      (item: { command: string }) => item.command === 'vscode.openFolder'
+    );
+    assert(opened, '跨项目恢复调用 openFolder');
+    assert.strictEqual(
+      opened!.args[0].fsPath,
+      chosen.projectPath,
+      '新窗口打开会话项目'
+    );
+    assert.strictEqual(
+      opened!.args[1].forceNewWindow,
+      true,
+      '强制新窗口打开'
+    );
+    const handoffDir = path.join(smokeStorage, 'resume-handoff');
+    assert(
+      fs.existsSync(handoffDir) &&
+        fs
+          .readdirSync(handoffDir)
+          .some((name) => name.startsWith('resume-') && name.endsWith('.json')),
+      '写入跨窗口恢复交接请求'
+    );
+    console.log('跨窗口恢复：项目不在当前窗口时转交新窗口。');
   } else {
     console.log('本机无可用真实会话，跳过终端/Webview 主链路验证。');
   }
@@ -434,6 +512,7 @@ async function main(): Promise<void> {
     `激活成功：${registered.size} 个命令，${roots.length} 个 Agent，${projectCount} 个项目，${sessionCount} 个会话节点。`
   );
   extension.deactivate();
+  fs.rmSync(smokeStorage, { recursive: true, force: true });
 }
 
 main().catch((error) => {

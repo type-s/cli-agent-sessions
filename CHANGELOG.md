@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- 恢复会话时，如果会话项目不属于当前 VS Code 窗口，自动在新窗口打开该项目，并在新窗口中继续恢复会话
+- 跨窗口恢复通过扩展全局存储中的一次性交接请求完成：新窗口启动后匹配项目路径并原子认领，避免重复恢复；请求过期或损坏会被清理
+- 新增 `cliAgents.session.openProjectInNewWindow`（默认 `true`），关闭后恢复操作始终在当前窗口进行
+- Agent 进程退出后自动关闭对应终端，可通过 `cliAgents.terminal.closeOnAgentExit`（默认 `true`）关闭该行为
+- Shell Integration 可用时监听命令结束事件并关闭终端；不可用时通过 shell 退出命令兜底
+- 新增 `onStartupFinished` 激活事件，用于在新窗口中完成交接恢复
+- README、中英文设置说明和自检/冒烟测试同步更新
+
 ## 0.4.0
 
 - 将 Gemini CLI 适配器替换为 **Antigravity CLI**（`agy`）

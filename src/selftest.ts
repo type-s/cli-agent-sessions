@@ -17,6 +17,11 @@ import { qoderAdapter } from './agents/qoder';
 import { traeAdapter } from './agents/trae';
 import { groupSessionsByProject } from './core/grouping';
 import {
+  claimResumeHandoff,
+  createResumeHandoff,
+  RESUME_HANDOFF_TTL_MS,
+} from './core/handoff';
+import {
   exportClaudeProject,
   importProjectArchive,
   inspectProjectArchive,
@@ -1335,6 +1340,61 @@ async function testHelpers(): Promise<void> {
   );
 }
 
+async function testResumeHandoff(): Promise<void> {
+  console.log('• 跨窗口恢复交接');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
+  try {
+    const now = Date.now();
+    const session: SessionInfo = {
+      agent: 'claude',
+      id: 'handoff-session-id',
+      title: 'Handoff session',
+      titleSource: 'id',
+      projectPath: demoProject,
+      filePath: '',
+      lastActive: now,
+      size: 0,
+      promptCount: 0,
+    };
+    const file = await createResumeHandoff(root, session, now);
+    assert(fs.existsSync(file), '写入跨窗口恢复请求');
+
+    const unrelated = await claimResumeHandoff(
+      root,
+      [path.join(tmpRoot, 'projects', 'other')],
+      now
+    );
+    assert(!unrelated, '其他项目窗口不认领请求');
+    assert(fs.existsSync(file), '非匹配窗口保留请求');
+
+    const claimed = await claimResumeHandoff(
+      root,
+      [path.join(demoProject, 'packages')],
+      now
+    );
+    assert(claimed, '匹配项目窗口认领请求');
+    assertEqual(claimed!.session.id, session.id, '交接请求保留会话 ID');
+    assertEqual(claimed!.session.projectPath, demoProject, '交接请求保留项目路径');
+    assert(!fs.existsSync(file), '认领后删除请求文件');
+
+    const staleFile = await createResumeHandoff(
+      root,
+      session,
+      now - RESUME_HANDOFF_TTL_MS - 1000
+    );
+    const stale = await claimResumeHandoff(root, [demoProject], now);
+    assert(!stale, '过期请求不认领');
+    assert(!fs.existsSync(staleFile), '过期请求被清理');
+
+    const brokenFile = path.join(root, 'resume-broken.json');
+    fs.writeFileSync(brokenFile, '{not-json', 'utf8');
+    const broken = await claimResumeHandoff(root, [demoProject], now);
+    assert(!broken, '损坏请求被忽略');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function scanRealData(): Promise<void> {
   console.log('• 本机真实数据（只读）');
   try {
@@ -1392,6 +1452,7 @@ async function main(): Promise<void> {
     await testAdditionalAgents();
     await testTransferAndArchive();
     await testHelpers();
+    await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);
   } finally {
