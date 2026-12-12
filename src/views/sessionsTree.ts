@@ -39,6 +39,8 @@ function titleTooltip(
   return markdown;
 }
 
+export const CURRENT_PROJECT_ONLY_STATE_KEY = 'cliAgents.currentProjectOnly';
+
 export abstract class TreeNode {
   abstract readonly contextValue: string;
 
@@ -104,16 +106,27 @@ export class AgentNode extends TreeNode {
         )
       );
     }
-    const projects = [...this.snapshot.projects].sort((a, b) => {
-      const aCurrent = this.provider.isCurrentProject(a) ? 1 : 0;
-      const bCurrent = this.provider.isCurrentProject(b) ? 1 : 0;
-      if (aCurrent !== bCurrent) return bCurrent - aCurrent;
-      return b.lastActive - a.lastActive;
-    });
+    const currentProjectOnly = this.provider.currentProjectOnlyEnabled();
+    const projects = [...this.snapshot.projects]
+      .filter(
+        (project) =>
+          !currentProjectOnly ||
+          this.provider.projectMatchesWorkspace(project)
+      )
+      .sort((a, b) => {
+        const aCurrent = this.provider.isCurrentProject(a) ? 1 : 0;
+        const bCurrent = this.provider.isCurrentProject(b) ? 1 : 0;
+        if (aCurrent !== bCurrent) return bCurrent - aCurrent;
+        return b.lastActive - a.lastActive;
+      });
     for (const project of projects) {
       children.push(new ProjectNode(this.provider, this.snapshot, project));
     }
-    if (!this.snapshot.error && this.snapshot.projects.length === 0) {
+    if (
+      !this.snapshot.error &&
+      !currentProjectOnly &&
+      projects.length === 0
+    ) {
       children.push(
         new MessageNode(
           this.provider,
@@ -396,6 +409,7 @@ export class SessionsTreeProvider
   readonly onDidChangeTreeData = this.emitter.event;
   private readonly expandedProjects = new Set<string>();
   private currentProjectKeys: Set<string> | undefined;
+  private currentProjectOnly = false;
   private readonly manuallyCollapsed = new Set<string>();
 
   constructor(
@@ -416,6 +430,24 @@ export class SessionsTreeProvider
 
   isCurrentProject(project: ProjectGroup): boolean {
     return this.currentProjectKeys?.has(this.projectKey(project)) ?? false;
+  }
+
+  currentProjectOnlyEnabled(): boolean {
+    return this.currentProjectOnly;
+  }
+
+  setCurrentProjectOnly(enabled: boolean): void {
+    if (this.currentProjectOnly === enabled) return;
+    this.currentProjectOnly = enabled;
+    this.emitter.fire(undefined);
+  }
+
+  projectMatchesWorkspace(project: ProjectGroup): boolean {
+    if (!project.path) return false;
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    return folders.some((folder) =>
+      isRelatedProjectPath(project.path, folder.uri.fsPath, process.platform)
+    );
   }
 
   shouldAutoExpandProject(project: ProjectGroup): boolean {
@@ -528,7 +560,32 @@ export class SessionsTreeProvider
           ),
         ];
       }
-      const ordered = [...snapshots].sort((a, b) => {
+      const currentProjectOnly = this.currentProjectOnlyEnabled();
+      const visible = currentProjectOnly
+        ? snapshots.filter(
+            (snapshot) =>
+              Boolean(snapshot.error) ||
+              snapshot.projects.some((project) =>
+                this.projectMatchesWorkspace(project)
+              )
+          )
+        : snapshots;
+      if (visible.length === 0) {
+        const folders = vscode.workspace.workspaceFolders ?? [];
+        return [
+          new MessageNode(
+            this,
+            t('No sessions for the current project'),
+            folders.length === 0
+              ? t('Open a folder to filter by the current project.')
+              : t(
+                  'Turn off current-project filtering to show sessions from other folders.'
+                ),
+            'filter'
+          ),
+        ];
+      }
+      const ordered = [...visible].sort((a, b) => {
         const aCurrent = this.agentHasCurrentProject(a) ? 1 : 0;
         const bCurrent = this.agentHasCurrentProject(b) ? 1 : 0;
         return bCurrent - aCurrent;

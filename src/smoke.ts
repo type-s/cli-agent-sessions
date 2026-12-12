@@ -1,8 +1,8 @@
 /**
  * Activate dist/extension.js with a minimal VS Code API mock and verify:
  * - activation does not throw
- * - all 23 commands are registered
- * - root, agent, project and session nodes can be built
+ * - all commands are registered
+ * - root, agent, project and session nodes can be built, including the current-project filter
  *
  * Run: pnpm smoke
  */
@@ -60,6 +60,7 @@ class MockRelativePattern {
 }
 
 const registered = new Map<string, (...args: any[]) => any>();
+const workspaceStateValues = new Map<string, unknown>();
 let capturedTreeProvider: any;
 let capturedPanel: any;
 const launchedTerminals: any[] = [];
@@ -232,6 +233,15 @@ async function main(): Promise<void> {
     subscriptions: [] as any[],
     extensionUri: vscodeMock.Uri.file(path.join(__dirname, '..')),
     globalStorageUri: vscodeMock.Uri.file(smokeStorage),
+    workspaceState: {
+      get: (key: string, defaultValue: unknown) =>
+        workspaceStateValues.has(key)
+          ? workspaceStateValues.get(key)
+          : defaultValue,
+      update: async (key: string, value: unknown) => {
+        workspaceStateValues.set(key, value);
+      },
+    },
   };
   extension.activate(context);
   assert(context.subscriptions.length > 0, '注册了 subscriptions');
@@ -241,6 +251,8 @@ async function main(): Promise<void> {
   const expectedCommands = [
     'cliAgents.refresh',
     'cliAgents.searchSessions',
+    'cliAgents.showCurrentProjectOnly',
+    'cliAgents.showAllProjects',
     'cliAgents.resumeSession',
     'cliAgents.openTranscript',
     'cliAgents.newSession',
@@ -469,6 +481,51 @@ async function main(): Promise<void> {
     assert(zhProjectDescription.includes('个会话'), '中文会话数量');
     assert(zhProjectDescription.includes('当前工作区'), '中文当前工作区');
     console.log('中文本地化：Agent/项目描述与占位符正确。');
+
+    // Current-project filter: only projects related to the open folder remain visible.
+    vscodeMock.workspace.workspaceFolders = [
+      { uri: vscodeMock.Uri.file(chosen.projectPath), name: 'demo', index: 0 },
+    ];
+    const showCurrentProjectOnly = registered.get(
+      'cliAgents.showCurrentProjectOnly'
+    );
+    const showAllProjects = registered.get('cliAgents.showAllProjects');
+    assert(showCurrentProjectOnly, 'showCurrentProjectOnly 命令');
+    assert(showAllProjects, 'showAllProjects 命令');
+    await showCurrentProjectOnly!();
+    assert.strictEqual(
+      workspaceStateValues.get('cliAgents.currentProjectOnly'),
+      true,
+      '筛选状态已开启'
+    );
+    const filteredRoots = (await capturedTreeProvider.getChildren()) as any[];
+    assert(filteredRoots.length > 0, '筛选后仍有当前项目');
+    for (const root of filteredRoots) {
+      const agentChildren = (await root.getChildren()) as any[];
+      for (const node of agentChildren) {
+        if (!node.project) continue;
+        assert(
+          isRelatedProjectPath(
+            node.project.path,
+            chosen.projectPath,
+            process.platform
+          ),
+          '筛选后仅显示当前工作区项目'
+        );
+      }
+    }
+    await showAllProjects!();
+    assert.strictEqual(
+      workspaceStateValues.get('cliAgents.currentProjectOnly'),
+      false,
+      '筛选状态已关闭'
+    );
+    const unfilteredRoots = (await capturedTreeProvider.getChildren()) as any[];
+    assert(
+      unfilteredRoots.length >= filteredRoots.length,
+      '关闭筛选后恢复全部 Agent'
+    );
+    console.log('当前项目筛选：开启后仅保留工作区相关项目。');
 
     // Session project is outside the current window: write a handoff request and open the project in a new window
     vscodeMock.workspace.workspaceFolders = [

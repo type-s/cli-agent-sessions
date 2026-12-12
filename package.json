@@ -2,7 +2,7 @@
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
   "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -107,6 +107,18 @@
         "title": "%command.searchSessions.title%",
         "category": "CLI Agent Sessions",
         "icon": "$(search)"
+      },
+      {
+        "command": "cliAgents.showCurrentProjectOnly",
+        "title": "%command.showCurrentProjectOnly.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "cliAgents.showAllProjects",
+        "title": "%command.showAllProjects.title%",
+        "category": "CLI Agent Sessions",
+        "icon": "$(filter-filled)"
       },
       {
         "command": "cliAgents.newSession",
@@ -242,9 +254,19 @@
           "group": "navigation@2"
         },
         {
+          "command": "cliAgents.showCurrentProjectOnly",
+          "when": "view == cliAgentsSessions && workspaceFolderCount > 0 && !cliAgents.currentProjectOnly",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cliAgents.showAllProjects",
+          "when": "view == cliAgentsSessions && cliAgents.currentProjectOnly",
+          "group": "navigation@3"
+        },
+        {
           "command": "cliAgents.refresh",
           "when": "view == cliAgentsSessions",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "cliAgents.exportProjectHistory",
@@ -261,6 +283,14 @@
         {
           "command": "cliAgents.showMoreSessions",
           "when": "false"
+        },
+        {
+          "command": "cliAgents.showCurrentProjectOnly",
+          "when": "workspaceFolderCount > 0 && !cliAgents.currentProjectOnly"
+        },
+        {
+          "command": "cliAgents.showAllProjects",
+          "when": "cliAgents.currentProjectOnly"
         }
       ],
       "view/item/context": [

@@ -32,6 +32,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 
 - **Session tree** — Agent → project → session, grouped by project and sorted by recent activity.
 - **Workspace-aware** — if the folder you currently have open has session history, that project is pinned to the top and expanded automatically, so the current project's conversations are visible immediately.
+- **Current-project filter** — a view-title button narrows the tree to projects related to the current workspace folders, and toggles back to all projects with one click.
 - **Bilingual UI** — English and Simplified Chinese, automatically following VS Code's display language.
 - **One-click resume** — opens a terminal in the session's working directory and resumes the conversation. If the project is not in the current window, it opens the project in a new window and resumes there automatically; the terminal closes when the agent exits. The same workflow as IntelliJ IDEA's **Agent Sessions**, now in VS Code.
 - **One-click open folder** — open the project in the current window or a new one.
@@ -95,6 +96,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 |---|---|---|
 | **Unified session tree** | Groups every agent's sessions by project, shows session count, last activity and prompt count, and sorts by recent activity. | Open the **CLI Agent Sessions** view. |
 | **Workspace-aware view** | If the open folder has history, the matching agent and project move to the top and expand automatically. Manual collapse is remembered. | Open a project folder; no setup needed. |
+| **Current-project filter** | Narrows the tree to projects related to the current workspace folders. The toggle is stored per workspace. | Filter icon in the view title; toggle it off to show all projects. |
 | **Search across agents** | Fuzzy search over session titles, project paths, session IDs and agent names. Each result can be resumed, opened as a transcript, or opened as a project. | View-title search icon or `CLI Agent Sessions: Search Sessions`. |
 | **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. If the project is not part of the current window, it first opens the project in a new window and resumes there. By default the terminal opens as a tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
 | **Cross-window resume** | Resuming a session whose project is not open in the current window opens that folder in a new window and resumes the conversation there automatically. | Click **▶**; disable with setting `cliAgents.session.openProjectInNewWindow`. |
@@ -133,7 +135,7 @@ Anthropic's terminal coding agent, and the most feature-complete adapter. It has
 - **History:** `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl`
 - **Index:** `~/.claude/history.jsonl`; legacy `~/.claude.json` → `projects[*].history`
 - **Titles:** `custom-title` (`/rename`) → `ai-title` → `summary` → first history prompt → first transcript user message → last prompt → short session ID
-- **Project path:** transcript `cwd` / attachment working directory → history index → decoded directory name
+- **Project path:** first transcript `cwd` (session start) → later transcript `cwd` / attachment working directory → history index → decoded directory name
 - **Resume:** `claude --resume <session-id>`
 - **Config:** `~/.claude/settings.json`, `settings.local.json`; project `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`
 - **Environment:** `CLAUDE_CONFIG_DIR` is honored.
@@ -244,7 +246,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.0.vsix
+code --install-extension cli-agent-sessions-0.5.2.vsix
 ```
 
 **From source**
@@ -252,7 +254,7 @@ code --install-extension cli-agent-sessions-0.5.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.0.vsix
+code --install-extension cli-agent-sessions-0.5.2.vsix
 ```
 
 ### Quick start
@@ -279,6 +281,8 @@ All commands are available from the Command Palette. The IDs below are stable an
 |---|---|
 | `cliAgents.refresh` | Refresh the session tree |
 | `cliAgents.searchSessions` | Search all sessions |
+| `cliAgents.showCurrentProjectOnly` | Show only projects related to the current workspace |
+| `cliAgents.showAllProjects` | Show all projects in the session tree |
 | `cliAgents.newSession` | Launch a new agent session |
 | `cliAgents.resumeSession` | Resume a session in the terminal |
 | `cliAgents.openTranscript` | Open a session transcript |
@@ -419,6 +423,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 
 - **历史会话树**：Agent → 项目 → 会话，按项目聚合、按最近活动排序
 - **工作区感知**：当前打开的文件夹若有历史会话，对应项目会自动置顶并展开，直接显示当前项目的历史会话；手动折叠后会尊重你的选择
+- **仅显示当前项目**：点击视图标题栏的筛选按钮，会话树只保留与当前工作区相关的项目；再次点击恢复全部项目
 - **中英双语 UI**：自动跟随 VS Code 显示语言，支持 English / 简体中文
 - **一键恢复**：进入会话所属项目目录并执行该 Agent 的原生恢复命令；类似 IntelliJ IDEA 的 **Agent Sessions**
 - **自动跨窗口恢复**：会话项目不在当前窗口时，自动在新窗口打开项目并继续恢复会话
@@ -484,6 +489,7 @@ Antigravity CLI                          已安装 · 2 个会话
 |---|---|---|
 | **统一会话树** | 按 Agent → 项目 → 会话组织，显示会话数、最后活动和提示词数量，并按最近活动排序。 | 打开 **CLI Agent Sessions** 视图。 |
 | **工作区感知** | 当前打开的目录有历史会话时，对应 Agent/项目自动置顶并展开；手动折叠后保持折叠。 | 打开项目目录即可，无需配置。 |
+| **仅显示当前项目** | 会话树只保留与当前工作区目录相关的项目；筛选状态按工作区保存。 | 点击视图标题栏的筛选按钮；再次点击恢复全部项目。 |
 | **跨 Agent 搜索** | 按会话标题、项目路径、会话 ID、Agent 名称模糊搜索；结果中可直接恢复、查看转录或打开目录。 | 视图标题搜索图标，或命令 `CLI Agent Sessions: 搜索历史会话`。 |
 | **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。如果项目不在当前窗口，会先在新窗口打开项目并在那里恢复。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
 | **跨窗口恢复** | 会话项目不在当前窗口时，自动在新窗口打开该项目并继续恢复会话。 | 点击 **▶**；可通过 `cliAgents.session.openProjectInNewWindow` 关闭。 |
@@ -522,7 +528,7 @@ Anthropic 的终端编码 Agent，也是功能最完整的适配器：标题/索
 - **转录：** `~/.claude/projects/<编码后的项目路径>/<会话ID>.jsonl`
 - **索引：** `~/.claude/history.jsonl`；旧版 `~/.claude.json` → `projects[*].history`
 - **标题：** `custom-title`（`/rename`）→ `ai-title` → `summary` → 历史索引首条提示 → 转录首条用户消息 → 最后一条提示 → 会话 ID 前缀
-- **项目路径：** 转录 `cwd` / 附件工作目录 → 历史索引 → 解码目录名
+- **项目路径：** 转录首个 `cwd`（会话启动目录）→ 后续转录 `cwd` / 附件工作目录 → 历史索引 → 解码目录名
 - **恢复：** `claude --resume <会话ID>`
 - **配置：** `~/.claude/settings.json`、`settings.local.json`；项目 `.claude/settings.json`、`.claude/settings.local.json`、`.mcp.json`
 - **环境变量：** 支持 `CLAUDE_CONFIG_DIR`。
@@ -633,7 +639,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.0.vsix
+code --install-extension cli-agent-sessions-0.5.2.vsix
 ```
 
 **从源码构建**
@@ -641,7 +647,7 @@ code --install-extension cli-agent-sessions-0.5.0.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.0.vsix
+code --install-extension cli-agent-sessions-0.5.2.vsix
 ```
 
 ### 快速开始
@@ -668,6 +674,8 @@ code --install-extension cli-agent-sessions-0.5.0.vsix
 |---|---|
 | `cliAgents.refresh` | 刷新会话树 |
 | `cliAgents.searchSessions` | 搜索全部历史会话 |
+| `cliAgents.showCurrentProjectOnly` | 仅显示当前工作区相关项目 |
+| `cliAgents.showAllProjects` | 显示全部项目 |
 | `cliAgents.newSession` | 启动新 Agent 会话 |
 | `cliAgents.resumeSession` | 在终端恢复会话 |
 | `cliAgents.openTranscript` | 查看会话转录 |

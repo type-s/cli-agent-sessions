@@ -1407,6 +1407,74 @@ async function testMovedClaudeProject(): Promise<void> {
   }
 }
 
+async function testClaudeSessionCwdChanges(): Promise<void> {
+  console.log('• Claude 会话中途切换 cwd 的项目归属');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisesubcwd'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'app');
+    const nested = path.join(project, 'src-tauri');
+    fs.mkdirSync(nested, { recursive: true });
+    const id = '77777777-7777-4777-8777-777777777777';
+    const projectDir = path.join(
+      home,
+      '.claude',
+      'projects',
+      encodeClaudeDir(project)
+    );
+    const timestamp = '2026-12-12T10:00:00.000Z';
+    writeJsonl(path.join(projectDir, `${id}.jsonl`), [
+      {
+        type: 'user',
+        sessionId: id,
+        cwd: project,
+        timestamp,
+        origin: { kind: 'human' },
+        message: { role: 'user', content: 'Start in the project root' },
+      },
+      {
+        type: 'user',
+        sessionId: id,
+        cwd: nested,
+        timestamp,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_01',
+              content: 'ok',
+            },
+          ],
+        },
+      },
+      {
+        type: 'system',
+        sessionId: id,
+        cwd: nested,
+        timestamp,
+        subtype: 'stop_hook_summary',
+      },
+    ]);
+    const options: AgentOptions = {
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'claude',
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    };
+    const sessions = await claudeAdapter.listSessions(options);
+    assertEqual(sessions.length, 1, '中途切换 cwd 后仍只扫描到一个会话');
+    assertEqual(
+      sessions[0].projectPath,
+      project,
+      '会话归属启动目录而不是工具调用所在子目录'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testResumeHandoff(): Promise<void> {
   console.log('• 跨窗口恢复交接');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
@@ -1520,6 +1588,7 @@ async function main(): Promise<void> {
     await testTransferAndArchive();
     await testHelpers();
     await testMovedClaudeProject();
+    await testClaudeSessionCwdChanges();
     await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);

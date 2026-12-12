@@ -4,7 +4,10 @@ import { AgentService } from './core/agentService';
 import { claimResumeHandoff } from './core/handoff';
 import { setTranslator, t } from './core/i18n';
 import { registerCommands } from './commands';
-import { SessionsTreeProvider } from './views/sessionsTree';
+import {
+  CURRENT_PROJECT_ONLY_STATE_KEY,
+  SessionsTreeProvider,
+} from './views/sessionsTree';
 import { resumeSessionAction } from './ui/actions';
 import { TranscriptPanelManager } from './ui/transcriptPanel';
 
@@ -18,6 +21,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const service = new AgentService();
   const provider = new SessionsTreeProvider(service, channel);
+  const currentProjectOnly =
+    context.workspaceState.get<boolean>(
+      CURRENT_PROJECT_ONLY_STATE_KEY,
+      false
+    ) === true;
+  provider.setCurrentProjectOnly(currentProjectOnly);
+  void vscode.commands.executeCommand(
+    'setContext',
+    'cliAgents.currentProjectOnly',
+    currentProjectOnly
+  );
   const handoffDir = path.join(
     context.globalStorageUri.fsPath,
     'resume-handoff'
