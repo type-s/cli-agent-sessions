@@ -3,6 +3,8 @@
   "view.sessions.name": "Agent Sessions",
   "command.refresh.title": "Refresh",
   "command.searchSessions.title": "Search Sessions",
+  "command.showCurrentProjectOnly.title": "Show Current Project Only",
+  "command.showAllProjects.title": "Show All Projects",
   "command.newSession.title": "Launch New Session",
   "command.resumeSession.title": "Resume Session in Terminal",
   "command.openTranscript.title": "Open Session Transcript",

@@ -3,6 +3,8 @@
   "view.sessions.name": "Agent 会话",
   "command.refresh.title": "刷新",
   "command.searchSessions.title": "搜索历史会话",
+  "command.showCurrentProjectOnly.title": "仅显示当前项目",
+  "command.showAllProjects.title": "显示全部项目",
   "command.newSession.title": "启动新会话",
   "command.resumeSession.title": "在终端恢复会话",
   "command.openTranscript.title": "查看会话内容",

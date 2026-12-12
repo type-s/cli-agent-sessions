@@ -66,6 +66,7 @@ interface ClaudeFileMeta {
   lastPrompt?: string;
   firstUserText?: string;
   cwd?: string;
+  firstCwd?: string;
   lastTimestamp?: number;
   firstTimestamp?: number;
   userMessages: number;
@@ -601,7 +602,10 @@ class ClaudeFamilyAdapter implements AgentAdapter {
           default:
             break;
         }
+        // Tool calls can record a cwd for a subdirectory. The first cwd is the directory where the
+        // session started and identifies its project; later values only describe where a command ran.
         if (typeof event.cwd === 'string' && event.cwd) {
+          if (!meta.firstCwd) meta.firstCwd = event.cwd;
           meta.cwd = event.cwd;
         }
         const attachment = event.attachment;
@@ -610,6 +614,9 @@ class ClaudeFamilyAdapter implements AgentAdapter {
           typeof attachment === 'object' &&
           typeof attachment.snapshot?.workingDirectory === 'string'
         ) {
+          if (!meta.firstCwd) {
+            meta.firstCwd = attachment.snapshot.workingDirectory;
+          }
           meta.cwd = attachment.snapshot.workingDirectory;
         }
       };
@@ -669,8 +676,10 @@ class ClaudeFamilyAdapter implements AgentAdapter {
         const choice = pickTitle(meta, historyEntry, legacyEntry);
         const decoded = decodeClaudeProjectDir(dir.name, opts.platform);
         // When a project directory is moved manually, the transcript may still contain the old cwd. Prefer the
-        // first candidate path that exists, so renaming the Claude project directory is recognized after a refresh.
+        // session start directory, then the first candidate path that exists, so a mid-session `cd` does not
+        // change the project while a renamed project is still recognized after a refresh.
         const candidates = [
+          meta.firstCwd,
           meta.cwd,
           historyEntry?.project,
           legacyEntry?.project,
@@ -683,6 +692,7 @@ class ClaudeFamilyAdapter implements AgentAdapter {
               candidate.length > 0 &&
               pathExists(candidate)
           ) ||
+          meta.firstCwd ||
           meta.cwd ||
           historyEntry?.project ||
           legacyEntry?.project ||

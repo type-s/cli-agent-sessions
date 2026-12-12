@@ -25,7 +25,10 @@ import {
   safeBasename,
   truncate,
 } from './core/util';
-import { SessionsTreeProvider } from './views/sessionsTree';
+import {
+  CURRENT_PROJECT_ONLY_STATE_KEY,
+  SessionsTreeProvider,
+} from './views/sessionsTree';
 import { AgentNode, ProjectNode, SessionNode } from './views/sessionsTree';
 import {
   openAgentDataDirAction,
@@ -208,6 +211,19 @@ export function registerCommands(
         if (choice === viewLogs) output.show(true);
       }
     };
+
+  const setCurrentProjectOnly = async (enabled: boolean): Promise<void> => {
+    await context.workspaceState.update(
+      CURRENT_PROJECT_ONLY_STATE_KEY,
+      enabled
+    );
+    provider.setCurrentProjectOnly(enabled);
+    void vscode.commands.executeCommand(
+      'setContext',
+      'cliAgents.currentProjectOnly',
+      enabled
+    );
+  };
 
   const dispatchPicked = async (
     picked: PickedSessionAction
@@ -863,6 +879,14 @@ export function registerCommands(
         const picked = await pickSession(service, 'resume');
         if (picked) await dispatchPicked(picked);
       })
+    ),
+    vscode.commands.registerCommand(
+      'cliAgents.showCurrentProjectOnly',
+      run(async () => setCurrentProjectOnly(true))
+    ),
+    vscode.commands.registerCommand(
+      'cliAgents.showAllProjects',
+      run(async () => setCurrentProjectOnly(false))
     ),
     vscode.commands.registerCommand('cliAgents.resumeSession', run(resumeSession)),
     vscode.commands.registerCommand(
