@@ -28,6 +28,12 @@ export interface SessionInfo {
   size: number;
   /** Approximate number of user prompts from the history index */
   promptCount: number;
+  /** Older session IDs merged into this session (for example, Claude Code continued-in chains) */
+  continuedFrom?: string[];
+  /** Session ID this session was forked from (an independent branch, not merged) */
+  forkedFrom?: string;
+  /** All transcript files when one logical session is split across several segments */
+  segmentFiles?: string[];
 }
 
 export interface ProjectGroup {

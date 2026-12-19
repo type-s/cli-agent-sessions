@@ -41,6 +41,15 @@ function parseSession(value: unknown): SessionInfo | undefined {
     typeof record.title === 'string' && record.title.trim()
       ? record.title
       : record.id;
+  const continuedFrom = Array.isArray(record.continuedFrom)
+    ? record.continuedFrom.filter(
+        (id): id is string => typeof id === 'string' && id.length > 0
+      )
+    : [];
+  const forkedFrom =
+    typeof record.forkedFrom === 'string' && record.forkedFrom.trim()
+      ? record.forkedFrom.trim()
+      : undefined;
   return {
     agent: record.agent,
     id: record.id,
@@ -62,6 +71,8 @@ function parseSession(value: unknown): SessionInfo | undefined {
       Number.isFinite(record.promptCount)
         ? record.promptCount
         : 0,
+    ...(continuedFrom.length > 0 ? { continuedFrom } : {}),
+    ...(forkedFrom ? { forkedFrom } : {}),
   };
 }
 

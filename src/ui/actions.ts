@@ -92,11 +92,28 @@ export async function resumeSessionAction(
 ): Promise<void> {
   const adapter = service.adapterFor(session.agent);
   const opts = service.optionsFor(session.agent);
+  const snapshot = await service.getSnapshot(session.agent);
 
-  const cwd = await ensureWorkingDirectory(session);
+  // If the requested session was merged into a newer continued session, always resume the latest one.
+  const latest = snapshot?.sessions.find(
+    (candidate) =>
+      candidate.id === session.id ||
+      candidate.continuedFrom?.includes(session.id)
+  );
+  const activeSession: SessionInfo = latest
+    ? {
+        ...latest,
+        title: latest.title || session.title,
+        projectPath: latest.projectPath || session.projectPath,
+      }
+    : session;
+
+  const cwd = await ensureWorkingDirectory(activeSession);
   if (!cwd) return;
   const targetSession: SessionInfo =
-    cwd === session.projectPath ? session : { ...session, projectPath: cwd };
+    cwd === activeSession.projectPath
+      ? activeSession
+      : { ...activeSession, projectPath: cwd };
 
   // Project is outside the current window: write a one-shot handoff request and open the project in a new VS Code window,
   // the new window reads the request on startup and resumes the session in the correct project context.
@@ -118,7 +135,7 @@ export async function resumeSessionAction(
     }
     log(
       output,
-      `handoff ${adapter.id} session=${session.id} cwd=${cwd} file=${handoffFile}`
+      `handoff ${adapter.id} session=${targetSession.id} cwd=${cwd} file=${handoffFile}`
     );
     vscode.window.setStatusBarMessage(
       t('Opening the project in a new window and resuming the session…'),
@@ -127,7 +144,6 @@ export async function resumeSessionAction(
     return;
   }
 
-  const snapshot = await service.getSnapshot(session.agent);
   if (snapshot && !snapshot.status.found) {
     const runAnyway = t('Run anyway');
     const openSettings = t('Open Settings');
@@ -135,7 +151,7 @@ export async function resumeSessionAction(
       t(
         'Could not find `{0}` in PATH. Specify the executable path in setting cliAgents.{1}.binaryPath, or try running anyway.',
         opts.binaryPath,
-        session.agent
+        activeSession.agent
       ),
       runAnyway,
       openSettings
@@ -143,7 +159,7 @@ export async function resumeSessionAction(
     if (choice === openSettings) {
       await vscode.commands.executeCommand(
         'workbench.action.openSettings',
-        `cliAgents.${session.agent}.binaryPath`
+        `cliAgents.${activeSession.agent}.binaryPath`
       );
       return;
     }
@@ -151,7 +167,7 @@ export async function resumeSessionAction(
   }
 
   const terminal = createAgentTerminal(
-    `${adapter.displayName} · ${terminalTitle(session.title)}`,
+    `${adapter.displayName} · ${terminalTitle(targetSession.title)}`,
     cwd,
     adapter.icon,
     service.terminalOpenLocation
@@ -163,7 +179,7 @@ export async function resumeSessionAction(
   });
   log(
     output,
-    `resume ${adapter.id} session=${session.id} cwd=${cwd} command=${command.command} ${command.args.join(' ')}`
+    `resume ${adapter.id} session=${targetSession.id} cwd=${cwd} command=${command.command} ${command.args.join(' ')}`
   );
 }
 

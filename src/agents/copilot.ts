@@ -50,6 +50,18 @@ interface CopilotMeta {
   cwd: string;
   lastTimestamp?: number;
   promptCount: number;
+  forkedFrom?: string;
+}
+
+function parseCopilotForkParent(message: string): string | undefined {
+  const start = message.lastIndexOf('" (');
+  if (start < 0) return undefined;
+  const idStart = start + 3;
+  const end = message.indexOf(') as ', idStart);
+  const stop = end >= 0 ? end : message.indexOf(')', idStart);
+  if (stop < 0) return undefined;
+  const id = message.slice(idStart, stop).trim();
+  return id || undefined;
 }
 
 function parseWorkspaceYaml(text: string): CopilotWorkspace {
@@ -316,6 +328,13 @@ class CopilotAdapter implements AgentAdapter {
         if (typeof data.context?.cwd === 'string' && data.context.cwd) {
           meta.cwd = data.context.cwd;
         }
+      } else if (
+        record.type === 'session.info' &&
+        data.infoType === 'fork' &&
+        typeof data.message === 'string'
+      ) {
+        const parentId = parseCopilotForkParent(data.message);
+        if (parentId) meta.forkedFrom = parentId;
       } else if (record.type === 'user.message') {
         const source = typeof data.source === 'string' ? data.source : '';
         if (source && source !== 'user') return;
@@ -422,6 +441,9 @@ class CopilotAdapter implements AgentAdapter {
         lastActive,
         size: stat?.size ?? 0,
         promptCount: meta.promptCount,
+        ...(meta.forkedFrom && meta.forkedFrom !== id
+          ? { forkedFrom: meta.forkedFrom }
+          : {}),
       });
     }
 

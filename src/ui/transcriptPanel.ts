@@ -274,15 +274,30 @@ function toolbarHtml(): string {
 }
 
 function headerHtml(session: SessionInfo, agentName: string): string {
+  const continued = session.continuedFrom ?? [];
   const meta = [
     agentName,
     session.projectPath || t('Unknown project'),
     formatDateTime(session.lastActive) || t('Unknown time'),
     t('ID: {0}', session.id),
+    ...(continued.length > 0
+      ? [t('Merged {0} segments', continued.length + 1)]
+      : []),
   ].join(' · ');
+  const forkNote = session.forkedFrom
+    ? `<div class="meta">${escapeHtml(
+        t('Forked from: {0}', session.forkedFrom)
+      )}</div>`
+    : '';
+  const mergedNote =
+    continued.length > 0
+      ? `<div class="meta">${escapeHtml(
+          t('Merged from: {0}', continued.join(', '))
+        )}</div>`
+      : '';
   return `<div class="header">
     <h1>${escapeHtml(session.title)}</h1>
-    <div class="meta">${escapeHtml(meta)}</div>
+    <div class="meta">${escapeHtml(meta)}</div>${forkNote}${mergedNote}
   </div>`;
 }
 
@@ -296,11 +311,14 @@ export class TranscriptPanelManager {
   ) {}
 
   close(session: SessionInfo): void {
-    const key = `${session.agent}:${session.id}`;
-    const panel = this.panels.get(key);
-    if (!panel) return;
-    this.panels.delete(key);
-    panel.dispose();
+    const ids = new Set([session.id, ...(session.continuedFrom ?? [])]);
+    for (const id of ids) {
+      const key = `${session.agent}:${id}`;
+      const panel = this.panels.get(key);
+      if (!panel) continue;
+      this.panels.delete(key);
+      panel.dispose();
+    }
   }
 
   async show(session: SessionInfo): Promise<void> {

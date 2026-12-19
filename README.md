@@ -36,6 +36,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Bilingual UI** — English and Simplified Chinese, automatically following VS Code's display language.
 - **One-click resume** — opens a terminal in the session's working directory and resumes the conversation. If the project is not in the current window, it opens the project in a new window and resumes there automatically; the terminal closes when the agent exits. The same workflow as IntelliJ IDEA's **Agent Sessions**, now in VS Code.
 - **One-click open folder** — open the project in the current window or a new one.
+- **Merged continuations** — Claude Code `continued-in` chains and Codex/TRAE copied `forked_from_id` chains collapse into the latest session with a merged-segment label; TRAE segmented rollouts that share one session ID are read together; explicit Kimi/Copilot forks stay separate and are marked as forks.
 - **Move & copy sessions** — relocate a Claude Code conversation to another project directory, or clone it with a new session ID.
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
@@ -100,6 +101,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | **Search across agents** | Fuzzy search over session titles, project paths, session IDs and agent names. Each result can be resumed, opened as a transcript, or opened as a project. | View-title search icon or `CLI Agent Sessions: Search Sessions`. |
 | **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. If the project is not part of the current window, it first opens the project in a new window and resumes there. By default the terminal opens as a tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
 | **Cross-window resume** | Resuming a session whose project is not open in the current window opens that folder in a new window and resumes the conversation there automatically. | Click **▶**; disable with setting `cliAgents.session.openProjectInNewWindow`. |
+| **Merged continuations** | Claude Code may continue one conversation in a new session file and mark the old file with `continued-in`. Codex/TRAE can fork a copied session with `session_meta.forked_from_id`, and TRAE may split a resumed session across `rollout-*-<session-id>_<turn-id>.jsonl` segments. Linked chains merge into the latest entry, labeled `Merged N segments`; resume uses the latest ID. Explicit Kimi/Copilot forks remain separate and are labeled `Fork`. | Automatic; the tree tooltip and transcript header list the older session IDs or fork source. |
 | **Auto-close on exit** | Closes the agent terminal when the CLI process exits, so the editor area stays tidy after `/exit` or Ctrl+C. | Setting `cliAgents.terminal.closeOnAgentExit` (on by default). |
 | **Terminal placement** | Default: active editor group (no automatic split). Alternatives: right-side editor split or bottom integrated terminal panel. | Setting `cliAgents.terminal.openLocation`. |
 | **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
@@ -136,6 +138,7 @@ Anthropic's terminal coding agent, and the most feature-complete adapter. It has
 - **Index:** `~/.claude/history.jsonl`; legacy `~/.claude.json` → `projects[*].history`
 - **Titles:** `custom-title` (`/rename`) → `ai-title` → `summary` → first history prompt → first transcript user message → last prompt → short session ID
 - **Project path:** first transcript `cwd` (session start) → later transcript `cwd` / attachment working directory → history index → decoded directory name
+- **Continued sessions:** when Claude Code continues a conversation in a new JSONL file and writes `continued-in` to the old file, transcripts in the same project directory are merged into the latest entry (`Merged N segments`). Prompt counts and tooltips include the whole chain, resume always uses the latest session ID, and move/delete operate on every segment.
 - **Resume:** `claude --resume <session-id>`
 - **Config:** `~/.claude/settings.json`, `settings.local.json`; project `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`
 - **Environment:** `CLAUDE_CONFIG_DIR` is honored.
@@ -149,6 +152,7 @@ OpenAI's terminal coding agent. Codex keeps a searchable SQLite thread table and
 - **Fallback:** recursive scan of `~/.codex/sessions/**/*.jsonl`
 - **Titles:** `name` → `title` → `first_user_message` → `preview` → first user message
 - **Transcript:** deduplicates Codex's adjacent `event_msg` / `response_item` pairs
+- **Fork chains:** copied forks whose `session_meta.forked_from_id` points to an earlier rollout (including the `/resume` fork case) merge into the latest child as `Merged N segments`; resume uses the newest ID and delete removes the whole chain. Rollouts that reference parent history through `history_base` stay separate so the parent transcript remains available.
 - **Resume:** `codex resume <session-id>`
 - **Config:** `~/.codex/config.toml`, `config.json`; project `.codex/config.toml`, `.codex/config.json`
 - **Privacy:** `auth.json` is never read.
@@ -166,6 +170,7 @@ Google's agentic coding CLI (`agy`), the successor to Gemini CLI. Antigravity st
 - **Config:** `~/.gemini/antigravity-cli/settings.json`, `keybindings.json`, `mcp_config.json`
 - **Data directory:** `cliAgents.antigravity.dataDir` can point at a relocated `antigravity-cli` directory.
 - **Note:** the desktop Antigravity data tree (`~/.gemini/antigravity`) is scanned read-only when present.
+- **Forks:** `/fork` clones history into a new conversation ID without writing a parent link, so both conversations stay visible as independent sessions and cannot be linked automatically.
 - **Legacy Gemini CLI data:** the old `~/.gemini/tmp/<project>/chats` store is not read; this adapter targets the Antigravity CLI format.
 - **Upgrading from 0.3.0:** replace `cliAgents.gemini.*` settings with `cliAgents.antigravity.*` and set the binary to `agy`.
 
@@ -178,6 +183,7 @@ GitHub's terminal Copilot. Modern sessions are append-only JSONL event streams u
 - **Metadata:** `workspace.yaml` (`name`, `cwd`, `updated_at`, …)
 - **Titles:** workspace `name` / `summary` → first user message → short session ID
 - **Transcript:** user/assistant messages, reasoning text, tool requests and tool results
+- **Forks:** `/fork` copies history into a new session and writes `session.info` (`infoType: "fork"`); the parent ID is parsed from its message and the session is labeled `Fork`, while the source session stays visible.
 - **Resume:** `copilot --resume=<session-id>`
 - **Config:** `~/.copilot/config.json`, `mcp-config.json`; project `.github/copilot-instructions.md`
 - **Environment:** `COPILOT_HOME` is honored.
@@ -212,6 +218,7 @@ Moonshot AI's Kimi Code CLI. Sessions are indexed in `session_index.jsonl`, meta
 - **History:** `~/.kimi-code/sessions/<workspace>/<session-id>/agents/main/wire.jsonl`
 - **Index / metadata:** `~/.kimi-code/session_index.jsonl`, `state.json`
 - **Legacy:** `~/.kimi/sessions/**` is scanned when present
+- **Forks:** `state.json` → `forkedFrom` marks explicit `/fork` copies with a `Fork` label; the source and fork stay visible as independent sessions.
 - **Resume:** `kimi --session <session-id>`
 - **Config:** `~/.kimi-code/config.toml`, `tui.toml`
 - **Environment:** `KIMI_CODE_HOME` is honored.
@@ -223,6 +230,7 @@ TRAE CLI 2.0 ships as `traex`, a Codex-compatible rollout-based CLI. The adapter
 - **Good for:** TRAE CLI users who want the same session tree and transcript experience as Codex.
 - **History:** `~/.trae/cli/sessions/YYYY/MM/DD/rollout-*.jsonl`; archived sessions under `archived_sessions/`
 - **Titles:** first user prompt → short session ID
+- **Forks and segments:** copied `forked_from_id` chains merge into the latest child (`Merged N segments`); resumed sessions split into `rollout-*-<session-id>_<turn-id>.jsonl` segments with the same session ID are read together, and delete removes every segment.
 - **Resume:** `traex resume <session-id>`
 - **Config:** `~/.trae/cli/config.toml`, `hooks.json`
 - **Environment:** `TRAECLI_HOME` and `TRAE_HOME` are honored.
@@ -246,7 +254,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.2.vsix
+code --install-extension cli-agent-sessions-0.5.3.vsix
 ```
 
 **From source**
@@ -254,7 +262,7 @@ code --install-extension cli-agent-sessions-0.5.2.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.2.vsix
+code --install-extension cli-agent-sessions-0.5.3.vsix
 ```
 
 ### Quick start
@@ -429,6 +437,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **自动跨窗口恢复**：会话项目不在当前窗口时，自动在新窗口打开项目并继续恢复会话
 - **退出自动关闭终端**：Agent 进程退出后自动关闭对应终端，保持编辑器区域整洁
 - **一键打开目录**：在当前窗口或新窗口打开会话所属项目
+- **续接会话合并**：Claude Code 的 `continued-in` 链和 Codex/TRAE 的复制式 `forked_from_id` 链会合并为最新的单条记录并标记「已合并 N 段」；TRAE 同 ID 的分段 rollout 会合并读取；Kimi/Copilot 显式 fork 保持独立并标记「分支」
 - **会话目录转移**：把 Claude Code 会话移动或复制到其他项目目录；复制会生成新的会话 ID
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
@@ -493,6 +502,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | **跨 Agent 搜索** | 按会话标题、项目路径、会话 ID、Agent 名称模糊搜索；结果中可直接恢复、查看转录或打开目录。 | 视图标题搜索图标，或命令 `CLI Agent Sessions: 搜索历史会话`。 |
 | **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。如果项目不在当前窗口，会先在新窗口打开项目并在那里恢复。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
 | **跨窗口恢复** | 会话项目不在当前窗口时，自动在新窗口打开该项目并继续恢复会话。 | 点击 **▶**；可通过 `cliAgents.session.openProjectInNewWindow` 关闭。 |
+| **续接会话合并** | Claude Code 可能把同一对话续接到新的会话文件并写入 `continued-in`；Codex/TRAE 可能通过 `session_meta.forked_from_id` 生成复制式分支，TRAE 恢复会话还可能拆成 `rollout-*-<会话ID>_<轮次ID>.jsonl` 分段。关联链会合并为最新一条记录，标记「已合并 N 段」，恢复使用最新 ID；Kimi/Copilot 的显式 fork 保持独立并标记「分支」。 | 自动识别；会话树提示和转录页会列出被合并的旧会话 ID 或分支来源。 |
 | **退出自动关闭** | Agent 进程退出后自动关闭对应终端，`/exit` 或 Ctrl+C 后不留下空终端。 | 设置 `cliAgents.terminal.closeOnAgentExit`（默认开启）。 |
 | **终端位置** | 默认当前编辑器组（不自动分栏）；可选右侧编辑器分栏或底部集成终端面板。 | 设置 `cliAgents.terminal.openLocation`。 |
 | **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
@@ -529,6 +539,7 @@ Anthropic 的终端编码 Agent，也是功能最完整的适配器：标题/索
 - **索引：** `~/.claude/history.jsonl`；旧版 `~/.claude.json` → `projects[*].history`
 - **标题：** `custom-title`（`/rename`）→ `ai-title` → `summary` → 历史索引首条提示 → 转录首条用户消息 → 最后一条提示 → 会话 ID 前缀
 - **项目路径：** 转录首个 `cwd`（会话启动目录）→ 后续转录 `cwd` / 附件工作目录 → 历史索引 → 解码目录名
+- **续接会话：** Claude Code 把同一对话续接到新的 JSONL 文件并在旧文件末尾写入 `continued-in` 时，同一项目目录内的续接链会合并到最新会话（显示「已合并 N 段」）。提示词数量与提示信息汇总整条链，恢复始终使用最新会话 ID，移动/删除按整条链处理。
 - **恢复：** `claude --resume <会话ID>`
 - **配置：** `~/.claude/settings.json`、`settings.local.json`；项目 `.claude/settings.json`、`.claude/settings.local.json`、`.mcp.json`
 - **环境变量：** 支持 `CLAUDE_CONFIG_DIR`。
@@ -542,6 +553,7 @@ OpenAI 的终端编码 Agent。Codex 使用 SQLite `threads` 表做索引，同�
 - **回退：** 递归扫描 `~/.codex/sessions/**/*.jsonl`
 - **标题：** `name` → `title` → `first_user_message` → `preview` → rollout 首条用户消息
 - **转录：** 自动去除 Codex 相邻的 `event_msg` / `response_item` 重复项
+- **续接/fork 链：** 新 rollout 的 `session_meta.forked_from_id` 指向旧会话时（包括 `/resume` 误触发 fork 的情况），复制式 fork 会合并为最新子会话并标记「已合并 N 段」；恢复使用最新 ID，删除会清理整条链。通过 `history_base` 引用父历史的 fork 保持独立，避免丢失父会话转录。
 - **恢复：** `codex resume <会话ID>`
 - **配置：** `~/.codex/config.toml`、`config.json`；项目 `.codex/config.toml`、`.codex/config.json`
 - **隐私：** 永不读取 `auth.json`。
@@ -559,6 +571,7 @@ Google 的 Agent 编码 CLI（`agy`），是 Gemini CLI 的后继产品。Antigr
 - **配置：** `~/.gemini/antigravity-cli/settings.json`、`keybindings.json`、`mcp_config.json`
 - **数据目录：** 可通过 `cliAgents.antigravity.dataDir` 指向迁移后的 `antigravity-cli` 目录
 - **说明：** 存在桌面版 Antigravity 数据目录 `~/.gemini/antigravity` 时也会只读扫描
+- **分支：** `/fork` 会把历史克隆到新会话 ID，但不会写入父会话关联，因此两个会话会作为独立条目展示，无法自动关联
 - **旧版 Gemini CLI 数据：** 不读取旧的 `~/.gemini/tmp/<项目>/chats` 存储；本适配器面向 Antigravity CLI 格式
 - **从 0.3.0 升级：** 将 `cliAgents.gemini.*` 设置替换为 `cliAgents.antigravity.*`，可执行文件改为 `agy`
 
@@ -571,6 +584,7 @@ GitHub 的终端 Copilot。新版会话是 `session-state` 下的追加式 JSONL
 - **元数据：** `workspace.yaml`（`name`、`cwd`、`updated_at` 等）
 - **标题：** workspace `name` / `summary` → 首条用户消息 → 会话 ID 前缀
 - **转录：** 用户/助手消息、reasoning、工具请求和工具结果
+- **分支：** `/fork` 会复制历史到新会话并写入 `session.info`（`infoType: "fork"`）；扩展从其消息中解析父会话 ID，并标记「分支」，原会话保持可见
 - **恢复：** `copilot --resume=<会话ID>`
 - **配置：** `~/.copilot/config.json`、`mcp-config.json`；项目 `.github/copilot-instructions.md`
 - **环境变量：** 支持 `COPILOT_HOME`。
@@ -605,6 +619,7 @@ Moonshot AI 的 Kimi Code CLI。会话通过 `session_index.jsonl` 建立索引�
 - **会话：** `~/.kimi-code/sessions/<工作区>/<会话ID>/agents/main/wire.jsonl`
 - **索引/元数据：** `~/.kimi-code/session_index.jsonl`、`state.json`
 - **旧版：** 存在时扫描 `~/.kimi/sessions/**`
+- **分支：** `state.json` 的 `forkedFrom` 会为显式 `/fork` 副本显示「分支」标记；原会话与分支会话保持独立展示
 - **恢复：** `kimi --session <会话ID>`
 - **配置：** `~/.kimi-code/config.toml`、`tui.toml`
 - **环境变量：** 支持 `KIMI_CODE_HOME`。
@@ -616,6 +631,7 @@ TRAE CLI 2.0 以 `traex` 命令发布，是基于 Codex rollout 的 CLI。适配
 - **适合：** 希望获得与 Codex 类似的会话树和转录体验的 TRAE CLI 用户。
 - **会话：** `~/.trae/cli/sessions/YYYY/MM/DD/rollout-*.jsonl`；归档会话在 `archived_sessions/`
 - **标题：** 首条用户提示 → 会话 ID 前缀
+- **分支与分段：** 复制式 `forked_from_id` 链合并为最新子会话（「已合并 N 段」）；恢复会话产生的同 ID 分段文件 `rollout-*-<会话ID>_<轮次ID>.jsonl` 会按顺序合并读取，删除时一并移除所有分段
 - **恢复：** `traex resume <会话ID>`
 - **配置：** `~/.trae/cli/config.toml`、`hooks.json`
 - **环境变量：** 支持 `TRAECLI_HOME`、`TRAE_HOME`
@@ -639,7 +655,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.2.vsix
+code --install-extension cli-agent-sessions-0.5.3.vsix
 ```
 
 **从源码构建**
@@ -647,7 +663,7 @@ code --install-extension cli-agent-sessions-0.5.2.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.2.vsix
+code --install-extension cli-agent-sessions-0.5.3.vsix
 ```
 
 ### 快速开始

@@ -70,6 +70,12 @@ interface ClaudeFileMeta {
   lastTimestamp?: number;
   firstTimestamp?: number;
   userMessages: number;
+  continuedIn?: string;
+}
+
+interface ScannedClaudeSession {
+  session: SessionInfo;
+  continuedIn?: string;
 }
 
 interface ClaudeHistoryAgg {
@@ -312,10 +318,143 @@ function convertClaudeEvent(event: Record<string, any>): TranscriptEvent[] {
     case 'atis-latch':
     case 'tools-used':
     case 'cost-state':
+    case 'continued-in':
       return [];
     default:
       return [];
   }
+}
+
+function isSafeSessionFileId(id: string): boolean {
+  return (
+    Boolean(id) &&
+    id !== '.' &&
+    id !== '..' &&
+    /^[A-Za-z0-9._-]+$/.test(id)
+  );
+}
+
+/**
+ * Claude Code may continue a session in a new JSONL file and append a `continued-in` event to the old file.
+ * The new file replays the full transcript, so hide superseded files and merge them into the latest session.
+ * Only files in the same project directory are linked to avoid merging copied transcripts from other projects.
+ */
+function mergeContinuedSessions(
+  scanned: ScannedClaudeSession[]
+): SessionInfo[] {
+  const keyOf = (filePath: string, sessionId: string): string =>
+    `${path.dirname(filePath)}\0${sessionId}`;
+  const byKey = new Map<string, ScannedClaudeSession>();
+  for (const item of scanned) {
+    if (!item.session.filePath) continue;
+    const key = keyOf(item.session.filePath, item.session.id);
+    if (!byKey.has(key)) byKey.set(key, item);
+  }
+
+  const next = new Map<ScannedClaudeSession, ScannedClaudeSession>();
+  for (const item of scanned) {
+    if (!item.continuedIn || !item.session.filePath) continue;
+    const target = byKey.get(
+      keyOf(item.session.filePath, item.continuedIn)
+    );
+    if (target && target !== item) next.set(item, target);
+  }
+
+  const resolve = (
+    start: ScannedClaudeSession
+  ): { final: ScannedClaudeSession; superseded: ScannedClaudeSession[] } | undefined => {
+    const pathItems: ScannedClaudeSession[] = [start];
+    const seen = new Set<ScannedClaudeSession>([start]);
+    let current = start;
+    for (;;) {
+      const target = next.get(current);
+      if (!target) break;
+      if (seen.has(target)) return undefined;
+      seen.add(target);
+      pathItems.push(target);
+      current = target;
+    }
+    return {
+      final: current,
+      superseded: pathItems.slice(0, -1),
+    };
+  };
+
+  const hidden = new Set<ScannedClaudeSession>();
+  const predecessorDepth = new Map<
+    ScannedClaudeSession,
+    Map<ScannedClaudeSession, number>
+  >();
+  for (const item of scanned) {
+    const resolved = resolve(item);
+    if (!resolved || resolved.superseded.length === 0) continue;
+    let depths = predecessorDepth.get(resolved.final);
+    if (!depths) {
+      depths = new Map<ScannedClaudeSession, number>();
+      predecessorDepth.set(resolved.final, depths);
+    }
+    // Earlier sessions in the chain resolve through more hops; the hop count gives oldest-first order.
+    const chainLength = resolved.superseded.length;
+    resolved.superseded.forEach((superseded, index) => {
+      hidden.add(superseded);
+      const depth = chainLength - index;
+      const existing = depths.get(superseded) ?? 0;
+      if (depth > existing) depths.set(superseded, depth);
+    });
+  }
+
+  const merged: SessionInfo[] = [];
+  for (const item of scanned) {
+    if (hidden.has(item)) continue;
+    const session: SessionInfo = { ...item.session };
+    const depths = predecessorDepth.get(item);
+    if (depths && depths.size > 0) {
+      const predecessors = [...depths.entries()]
+        .sort((a, b) => {
+          if (a[1] !== b[1]) return b[1] - a[1];
+          return a[0].session.lastActive - b[0].session.lastActive;
+        })
+        .map(([predecessor]) => predecessor.session)
+        .filter(
+          (predecessor, index, list) =>
+            predecessor.id !== session.id &&
+            list.findIndex((entry) => entry.id === predecessor.id) === index
+        );
+      if (predecessors.length > 0) {
+        session.continuedFrom = predecessors.map(
+          (predecessor) => predecessor.id
+        );
+        session.promptCount += predecessors.reduce(
+          (sum, predecessor) => sum + predecessor.promptCount,
+          0
+        );
+        session.size += predecessors.reduce(
+          (sum, predecessor) => sum + predecessor.size,
+          0
+        );
+        session.lastActive = Math.max(
+          session.lastActive,
+          ...predecessors.map((predecessor) => predecessor.lastActive)
+        );
+        if (!session.projectPath) {
+          session.projectPath =
+            predecessors.find((predecessor) => predecessor.projectPath)
+              ?.projectPath ?? '';
+        }
+        if (session.titleSource === 'id') {
+          const titled = predecessors.find(
+            (predecessor) => predecessor.titleSource !== 'id'
+          );
+          if (titled) {
+            session.title = titled.title;
+            session.titleSource = titled.titleSource;
+          }
+        }
+      }
+    }
+    merged.push(session);
+  }
+  return merged;
 }
 
 class ClaudeFamilyAdapter implements AgentAdapter {
@@ -574,6 +713,14 @@ class ClaudeFamilyAdapter implements AgentAdapter {
               meta.aiTitle = event.aiTitle.trim();
             }
             break;
+          case 'continued-in':
+            if (
+              typeof event.continuedInSessionId === 'string' &&
+              event.continuedInSessionId.trim()
+            ) {
+              meta.continuedIn = event.continuedInSessionId.trim();
+            }
+            break;
           case 'summary':
             if (typeof event.summary === 'string' && event.summary.trim()) {
               meta.summary = event.summary.trim();
@@ -643,7 +790,7 @@ class ClaudeFamilyAdapter implements AgentAdapter {
       this.loadLegacyIndex(opts),
     ]);
 
-    const sessions: SessionInfo[] = [];
+    const scanned: ScannedClaudeSession[] = [];
     const validMetaKeys = new Set<string>();
 
     for (const dir of dirs) {
@@ -703,21 +850,25 @@ class ClaudeFamilyAdapter implements AgentAdapter {
           meta.lastTimestamp ?? 0
         );
 
-        sessions.push({
-          agent: this.id,
-          id: sessionId,
-          title: choice.title || shortId(sessionId),
-          titleSource: choice.title ? choice.source : 'id',
-          projectPath,
-          filePath,
-          lastActive,
-          size: stat.size,
-          promptCount: historyEntry?.count ?? meta.userMessages,
+        scanned.push({
+          session: {
+            agent: this.id,
+            id: sessionId,
+            title: choice.title || shortId(sessionId),
+            titleSource: choice.title ? choice.source : 'id',
+            projectPath,
+            filePath,
+            lastActive,
+            size: stat.size,
+            promptCount: historyEntry?.count ?? meta.userMessages,
+          },
+          continuedIn: meta.continuedIn,
         });
       }
     }
 
     this.metaCache.prune(validMetaKeys);
+    const sessions = mergeContinuedSessions(scanned);
     sessions.sort((a, b) => b.lastActive - a.lastActive);
     return sessions;
   }
@@ -793,18 +944,33 @@ class ClaudeFamilyAdapter implements AgentAdapter {
     session: SessionInfo,
     opts: AgentOptions
   ): Promise<void> {
-    if (session.filePath) {
-      await fs.promises.rm(session.filePath, { force: true });
-      this.metaCache.delete(session.filePath);
-      const subagentDir = path.join(
-        path.dirname(session.filePath),
-        session.id
-      );
-      await fs.promises.rm(subagentDir, { recursive: true, force: true });
+    const sessionIds = new Set<string>([
+      session.id,
+      ...(session.continuedFrom ?? []),
+    ]);
+    const directory = session.filePath
+      ? path.dirname(session.filePath)
+      : '';
+    for (const id of sessionIds) {
+      if (!isSafeSessionFileId(id)) continue;
+      const transcriptFile =
+        id === session.id && session.filePath
+          ? session.filePath
+          : directory
+            ? path.join(directory, `${id}.jsonl`)
+            : '';
+      if (transcriptFile) {
+        await fs.promises.rm(transcriptFile, { force: true });
+        this.metaCache.delete(transcriptFile);
+      }
+      if (directory) {
+        const subagentDir = path.join(directory, id);
+        await fs.promises.rm(subagentDir, { recursive: true, force: true });
+      }
     }
     // Index cleanup failure must not affect an already completed transcript deletion
     try {
-      await this.removeHistoryEntries(opts, session.id);
+      await this.removeHistoryEntries(opts, sessionIds);
     } catch {
       // ignore a read-only or locked history.jsonl
     }
@@ -812,7 +978,7 @@ class ClaudeFamilyAdapter implements AgentAdapter {
 
   private async removeHistoryEntries(
     opts: AgentOptions,
-    sessionId: string
+    sessionIds: ReadonlySet<string>
   ): Promise<void> {
     const file = this.historyPath(opts);
     if (!file || !pathExists(file)) return;
@@ -832,7 +998,11 @@ class ClaudeFamilyAdapter implements AgentAdapter {
         continue;
       }
       const entry = parseJsonLine(line);
-      if (entry && entry.sessionId === sessionId) {
+      if (
+        entry &&
+        typeof entry.sessionId === 'string' &&
+        sessionIds.has(entry.sessionId)
+      ) {
         changed = true;
         continue;
       }

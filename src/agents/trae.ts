@@ -31,7 +31,9 @@ import {
 import {
   codexConvertLine,
   contentText,
+  ForkedSessionEntry,
   jsonText,
+  mergeForkedSessions,
   sessionIdFromFileName,
 } from './codex';
 
@@ -44,8 +46,11 @@ interface TraeMeta {
   id?: string;
   cwd?: string;
   firstUserText?: string;
+  firstTimestamp?: number;
   lastTimestamp?: number;
   promptCount: number;
+  forkedFromId?: string;
+  historyBase?: boolean;
 }
 
 function isHumanText(text: string): boolean {
@@ -182,9 +187,14 @@ class TraeAdapter implements AgentAdapter {
   ): Promise<TraeMeta> {
     const meta: TraeMeta = { promptCount: 0 };
     let fallbackUserText = '';
+    let sessionMetaSeen = false;
     const apply = (obj: Record<string, any>, fromHead: boolean): void => {
       const timestamp = toMillis(obj.timestamp);
       if (timestamp) {
+        meta.firstTimestamp =
+          meta.firstTimestamp === undefined
+            ? timestamp
+            : Math.min(meta.firstTimestamp, timestamp);
         meta.lastTimestamp =
           meta.lastTimestamp === undefined
             ? timestamp
@@ -195,11 +205,25 @@ class TraeAdapter implements AgentAdapter {
           ? (obj.payload as Record<string, any>)
           : obj;
       if (obj.type === 'session_meta') {
+        if (sessionMetaSeen) return;
+        sessionMetaSeen = true;
         if (typeof payload.id === 'string' && payload.id) {
           meta.id = payload.id;
         }
         if (typeof payload.cwd === 'string' && payload.cwd) {
           meta.cwd = payload.cwd;
+        }
+        if (
+          typeof payload.forked_from_id === 'string' &&
+          payload.forked_from_id.trim()
+        ) {
+          meta.forkedFromId = payload.forked_from_id.trim();
+        }
+        if (
+          payload.history_base &&
+          typeof payload.history_base === 'object'
+        ) {
+          meta.historyBase = true;
         }
       } else if (obj.type === 'turn_context') {
         if (typeof payload.cwd === 'string' && payload.cwd) {
@@ -272,7 +296,15 @@ class TraeAdapter implements AgentAdapter {
         ))
       );
     }
-    const byId = new Map<string, SessionInfo>();
+    const segmentsById = new Map<
+      string,
+      Array<{
+        file: string;
+        stat: fs.Stats;
+        meta: TraeMeta;
+        lastActive: number;
+      }>
+    >();
     for (const file of files) {
       const stat = await statSafe(file);
       if (!stat) continue;
@@ -284,24 +316,62 @@ class TraeAdapter implements AgentAdapter {
       }
       const id = meta.id || sessionIdFromFileName(file);
       if (!id) continue;
-      const lastActive = Math.max(stat.mtimeMs, meta.lastTimestamp ?? 0);
-      const existing = byId.get(id);
-      if (existing && existing.lastActive >= lastActive) continue;
-      byId.set(id, {
-        agent: 'trae',
-        id,
-        title:
-          truncate(collapseWhitespace(meta.firstUserText || ''), TITLE_MAX) ||
-          shortId(id),
-        titleSource: meta.firstUserText ? 'prompt' : 'id',
-        projectPath: meta.cwd || '',
-        filePath: file,
-        lastActive,
-        size: stat.size,
-        promptCount: meta.promptCount,
+      const segment = {
+        file,
+        stat,
+        meta,
+        lastActive: Math.max(stat.mtimeMs, meta.lastTimestamp ?? 0),
+      };
+      const existing = segmentsById.get(id);
+      if (existing) existing.push(segment);
+      else segmentsById.set(id, [segment]);
+    }
+
+    const entries: ForkedSessionEntry[] = [];
+    for (const [id, segments] of segmentsById) {
+      // A resumed TRAE session can rotate into a new segmented rollout; read all segments chronologically
+      segments.sort((a, b) => {
+        const aTime = a.meta.firstTimestamp ?? Number.MAX_SAFE_INTEGER;
+        const bTime = b.meta.firstTimestamp ?? Number.MAX_SAFE_INTEGER;
+        if (aTime !== bTime) return aTime - bTime;
+        return path.basename(a.file).localeCompare(path.basename(b.file));
+      });
+      const titleSegment = segments.find((segment) => segment.meta.firstUserText);
+      const cwdSegment = segments.find((segment) => segment.meta.cwd);
+      const forkSegment = segments.find(
+        (segment) => segment.meta.forkedFromId
+      );
+      const primary = segments.reduce(
+        (best, segment) =>
+          segment.lastActive > best.lastActive ? segment : best,
+        segments[0]
+      );
+      const lastActive = Math.max(
+        ...segments.map((segment) => segment.lastActive)
+      );
+      const titleText = titleSegment?.meta.firstUserText || '';
+      entries.push({
+        session: {
+          agent: 'trae',
+          id,
+          title:
+            truncate(collapseWhitespace(titleText), TITLE_MAX) || shortId(id),
+          titleSource: titleText ? 'prompt' : 'id',
+          projectPath: cwdSegment?.meta.cwd || primary.meta.cwd || '',
+          filePath: primary.file,
+          lastActive,
+          size: segments.reduce((sum, segment) => sum + segment.stat.size, 0),
+          promptCount: segments.reduce(
+            (sum, segment) => sum + segment.meta.promptCount,
+            0
+          ),
+          segmentFiles: segments.map((segment) => segment.file),
+        },
+        forkedFromId: forkSegment?.meta.forkedFromId,
+        referencedHistory: segments.some((segment) => segment.meta.historyBase),
       });
     }
-    const sessions = [...byId.values()];
+    const sessions = mergeForkedSessions(entries);
     sessions.sort((a, b) => b.lastActive - a.lastActive);
     return sessions;
   }
@@ -311,7 +381,11 @@ class TraeAdapter implements AgentAdapter {
     _opts: AgentOptions,
     maxEvents: number
   ): Promise<TranscriptResult> {
-    if (!session.filePath || !pathExists(session.filePath)) {
+    const files = (session.segmentFiles?.length
+      ? session.segmentFiles
+      : [session.filePath]
+    ).filter((file): file is string => Boolean(file && pathExists(file)));
+    if (files.length === 0) {
       throw new Error(
         t(
           'The transcript file for this session could not be found. It may have been deleted.'
@@ -335,11 +409,13 @@ class TraeAdapter implements AgentAdapter {
       events.push(event);
       total += 1;
     };
-    await readJsonlLines(session.filePath, (line) => {
-      const obj = parseJsonLine(line);
-      if (!obj) return;
-      for (const event of traeConvertLine(obj)) push(event);
-    });
+    for (const file of files) {
+      await readJsonlLines(file, (line) => {
+        const obj = parseJsonLine(line);
+        if (!obj) return;
+        for (const event of traeConvertLine(obj)) push(event);
+      });
+    }
     let truncated = false;
     if (events.length > maxEvents) {
       events.splice(0, events.length - maxEvents);
@@ -355,10 +431,33 @@ class TraeAdapter implements AgentAdapter {
 
   async deleteSession(
     session: SessionInfo,
-    _opts: AgentOptions
+    opts: AgentOptions
   ): Promise<void> {
-    if (session.filePath) {
-      await fs.promises.rm(session.filePath, { force: true });
+    const root = this.rootDir(opts);
+    const ids = new Set<string>([
+      session.id,
+      ...(session.continuedFrom ?? []),
+    ]);
+    const targets = new Set<string>();
+    if (session.filePath) targets.add(session.filePath);
+    for (const file of session.segmentFiles ?? []) targets.add(file);
+    for (const id of ids) {
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) continue;
+      for (const base of [
+        path.join(root, 'sessions'),
+        path.join(root, 'archived_sessions'),
+      ]) {
+        if (!pathExists(base)) continue;
+        const found = await listFilesRecursive(
+          base,
+          8,
+          (name) => name.endsWith('.jsonl') && name.includes(id)
+        );
+        for (const file of found) targets.add(file);
+      }
+    }
+    for (const file of targets) {
+      await fs.promises.rm(file, { force: true });
     }
   }
 

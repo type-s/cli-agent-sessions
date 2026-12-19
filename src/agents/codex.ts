@@ -43,10 +43,125 @@ interface CodexFileMeta {
   cwd?: string;
   firstUserText?: string;
   lastTimestamp?: number;
+  forkedFromId?: string;
+  historyBase?: boolean;
+}
+
+interface CodexForkMeta {
+  forkedFromId?: string;
+  historyBase?: boolean;
+}
+
+export interface ForkedSessionEntry {
+  session: SessionInfo;
+  forkedFromId?: string;
+  /** True when the fork references parent history instead of copying it */
+  referencedHistory?: boolean;
 }
 
 interface CodexThreadRow {
   [column: string]: unknown;
+}
+
+function readForkFields(payload: Record<string, any>): CodexForkMeta {
+  const forkedFromId =
+    typeof payload.forked_from_id === 'string' &&
+    payload.forked_from_id.trim()
+      ? payload.forked_from_id.trim()
+      : undefined;
+  const historyBase = Boolean(
+    payload.history_base && typeof payload.history_base === 'object'
+  );
+  return { forkedFromId, historyBase };
+}
+
+/**
+ * Merge Codex/TRAE sessions whose child rollout points to a parent through `forked_from_id`.
+ * Copied-history forks form a linear succession: hide superseded parents and expose the latest session.
+ * Referenced-history forks are left separate because their transcript lives in the parent rollout.
+ */
+export function mergeForkedSessions(entries: ForkedSessionEntry[]): SessionInfo[] {
+  const byId = new Map<string, ForkedSessionEntry>();
+  for (const entry of entries) {
+    if (!byId.has(entry.session.id)) byId.set(entry.session.id, entry);
+  }
+  const parentOf = new Map<string, string>();
+  const children = new Map<string, string[]>();
+  for (const entry of entries) {
+    if (byId.get(entry.session.id) !== entry) continue;
+    const parentId = entry.forkedFromId;
+    if (!parentId || parentId === entry.session.id) continue;
+    if (entry.referencedHistory || !byId.has(parentId)) continue;
+    parentOf.set(entry.session.id, parentId);
+    const list = children.get(parentId) ?? [];
+    list.push(entry.session.id);
+    children.set(parentId, list);
+  }
+
+  const ancestorsByTerminal = new Map<string, ForkedSessionEntry[]>();
+  const hidden = new Set<string>();
+  for (const entry of entries) {
+    if (byId.get(entry.session.id) !== entry) continue;
+    const id = entry.session.id;
+    if ((children.get(id)?.length ?? 0) === 1) continue;
+    const ancestors: ForkedSessionEntry[] = [];
+    const seen = new Set<string>([id]);
+    let currentId = id;
+    for (;;) {
+      const parentId = parentOf.get(currentId);
+      if (!parentId || seen.has(parentId)) break;
+      if ((children.get(parentId)?.length ?? 0) !== 1) break;
+      const parentEntry = byId.get(parentId);
+      if (!parentEntry) break;
+      seen.add(parentId);
+      ancestors.push(parentEntry);
+      currentId = parentId;
+    }
+    if (ancestors.length > 0) {
+      ancestors.reverse();
+      ancestorsByTerminal.set(id, ancestors);
+      for (const ancestor of ancestors) hidden.add(ancestor.session.id);
+    }
+  }
+
+  const result: SessionInfo[] = [];
+  for (const entry of entries) {
+    if (byId.get(entry.session.id) !== entry) continue;
+    if (hidden.has(entry.session.id)) continue;
+    const ancestors = ancestorsByTerminal.get(entry.session.id);
+    const session: SessionInfo = { ...entry.session };
+    if (ancestors && ancestors.length > 0) {
+      session.continuedFrom = ancestors.map((ancestor) => ancestor.session.id);
+      session.promptCount += ancestors.reduce(
+        (sum, ancestor) => sum + ancestor.session.promptCount,
+        0
+      );
+      session.size += ancestors.reduce(
+        (sum, ancestor) => sum + ancestor.session.size,
+        0
+      );
+      session.lastActive = Math.max(
+        session.lastActive,
+        ...ancestors.map((ancestor) => ancestor.session.lastActive)
+      );
+      if (!session.projectPath) {
+        session.projectPath =
+          ancestors.find((ancestor) => ancestor.session.projectPath)?.session
+            .projectPath ?? '';
+      }
+      if (session.titleSource === 'id') {
+        const titled = ancestors.find(
+          (ancestor) => ancestor.session.titleSource !== 'id'
+        );
+        if (titled) {
+          session.title = titled.session.title;
+          session.titleSource = titled.session.titleSource;
+        }
+      }
+    }
+    result.push(session);
+  }
+  return result;
 }
 
 function getNodeSqlite(): any | undefined {
@@ -377,6 +492,7 @@ class CodexAdapter implements AgentAdapter {
   readonly icon = 'terminal';
 
   private readonly metaCache = new FileCache<CodexFileMeta>();
+  private readonly forkMetaCache = new FileCache<CodexForkMeta>();
 
   dataDir(opts: AgentOptions): string {
     return (
@@ -539,6 +655,7 @@ class CodexAdapter implements AgentAdapter {
       const tailBytes = Math.min(TAIL_BYTES, Math.max(0, stat.size - HEAD_BYTES));
       const tail = tailBytes > 0 ? await readTailLines(file, tailBytes) : [];
       const meta: CodexFileMeta = {};
+      let sessionMetaSeen = false;
 
       for (const line of head) {
         const obj = parseJsonLine(line);
@@ -553,12 +670,18 @@ class CodexAdapter implements AgentAdapter {
         const payload =
           obj.payload && typeof obj.payload === 'object' ? obj.payload : obj;
         if (obj.type === 'session_meta') {
+          // Forks may replay the parent's session_meta later in the file; only the first one is canonical
+          if (sessionMetaSeen) continue;
+          sessionMetaSeen = true;
           if (typeof payload.id === 'string' && payload.id) {
             meta.sessionId = payload.id;
           }
           if (typeof payload.cwd === 'string' && payload.cwd) {
             meta.cwd = payload.cwd;
           }
+          const fork = readForkFields(payload);
+          if (fork.forkedFromId) meta.forkedFromId = fork.forkedFromId;
+          if (fork.historyBase) meta.historyBase = true;
         } else if (obj.type === 'turn_context') {
           if (typeof payload.cwd === 'string' && payload.cwd) {
             meta.cwd = payload.cwd;
@@ -606,6 +729,46 @@ class CodexAdapter implements AgentAdapter {
     });
   }
 
+  private async readForkMeta(file: string): Promise<CodexForkMeta> {
+    if (!file) return {};
+    const stat = await statSafe(file);
+    if (!stat) return {};
+    try {
+      return await this.forkMetaCache.get(file, stat, async () => {
+        const head = await readHeadLines(file, 64 * 1024);
+        for (const line of head) {
+          const obj = parseJsonLine(line);
+          if (!obj || obj.type !== 'session_meta') continue;
+          const payload =
+            obj.payload && typeof obj.payload === 'object'
+              ? (obj.payload as Record<string, any>)
+              : obj;
+          return readForkFields(payload);
+        }
+        return {};
+      });
+    } catch {
+      return {};
+    }
+  }
+
+  private async mergeForkedDbSessions(
+    sessions: SessionInfo[]
+  ): Promise<SessionInfo[]> {
+    const entries: ForkedSessionEntry[] = [];
+    for (const session of sessions) {
+      const forkMeta = session.filePath
+        ? await this.readForkMeta(session.filePath)
+        : {};
+      entries.push({
+        session,
+        forkedFromId: forkMeta.forkedFromId,
+        referencedHistory: forkMeta.historyBase,
+      });
+    }
+    return mergeForkedSessions(entries);
+  }
+
   private async scanRolloutSessions(
     opts: AgentOptions
   ): Promise<SessionInfo[]> {
@@ -615,7 +778,7 @@ class CodexAdapter implements AgentAdapter {
       6,
       (name) => name.endsWith('.jsonl')
     );
-    const sessions: SessionInfo[] = [];
+    const entries: ForkedSessionEntry[] = [];
     const validKeys = new Set<string>();
     for (const file of files) {
       const stat = await statSafe(file);
@@ -632,29 +795,34 @@ class CodexAdapter implements AgentAdapter {
       const title = meta.firstUserText
         ? truncate(collapseWhitespace(meta.firstUserText), TITLE_MAX)
         : shortId(id);
-      sessions.push({
-        agent: 'codex',
-        id,
-        title,
-        titleSource: meta.firstUserText ? 'prompt' : 'id',
-        projectPath: meta.cwd || '',
-        filePath: file,
-        lastActive: Math.max(stat.mtimeMs, meta.lastTimestamp ?? 0),
-        size: stat.size,
-        promptCount: 0,
+      entries.push({
+        session: {
+          agent: 'codex',
+          id,
+          title,
+          titleSource: meta.firstUserText ? 'prompt' : 'id',
+          projectPath: meta.cwd || '',
+          filePath: file,
+          lastActive: Math.max(stat.mtimeMs, meta.lastTimestamp ?? 0),
+          size: stat.size,
+          promptCount: 0,
+        },
+        forkedFromId: meta.forkedFromId,
+        referencedHistory: meta.historyBase,
       });
     }
     this.metaCache.prune(validKeys);
 
-    // keep the newest rollout when a session has multiple copies
-    const byId = new Map<string, SessionInfo>();
-    for (const session of sessions) {
-      const existing = byId.get(session.id);
-      if (!existing || session.lastActive > existing.lastActive) {
-        byId.set(session.id, session);
+    // keep the newest rollout when the same session has multiple physical copies
+    const byId = new Map<string, ForkedSessionEntry>();
+    for (const entry of entries) {
+      const id = entry.session.id;
+      const existing = byId.get(id);
+      if (!existing || entry.session.lastActive > existing.session.lastActive) {
+        byId.set(id, entry);
       }
     }
-    return [...byId.values()];
+    return mergeForkedSessions([...byId.values()]);
   }
 
   async listSessions(opts: AgentOptions): Promise<SessionInfo[]> {
@@ -662,8 +830,9 @@ class CodexAdapter implements AgentAdapter {
     if (db) {
       const fromDb = this.threadsFromSqlite(db, opts);
       if (fromDb && fromDb.length > 0) {
-        fromDb.sort((a, b) => b.lastActive - a.lastActive);
-        return fromDb;
+        const merged = await this.mergeForkedDbSessions(fromDb);
+        merged.sort((a, b) => b.lastActive - a.lastActive);
+        return merged;
       }
     }
     const sessions = await this.scanRolloutSessions(opts);
@@ -747,13 +916,36 @@ class CodexAdapter implements AgentAdapter {
     session: SessionInfo,
     opts: AgentOptions
   ): Promise<void> {
-    const file = await this.resolveRolloutPath(session, opts);
-    if (file) {
-      await fs.promises.rm(file, { force: true });
-      this.metaCache.delete(file);
+    const ids = new Set<string>([
+      session.id,
+      ...(session.continuedFrom ?? []),
+    ]);
+    const root = path.resolve(this.dataDir(opts));
+    const removedFiles = new Set<string>();
+    for (const id of ids) {
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) continue;
+      const files: string[] = [];
+      if (id === session.id && session.filePath && pathExists(session.filePath)) {
+        files.push(session.filePath);
+      }
+      const found = await listFilesRecursive(
+        root,
+        6,
+        (name) => name.endsWith('.jsonl') && name.includes(id)
+      );
+      for (const file of found) {
+        if (!files.includes(file)) files.push(file);
+      }
+      for (const file of files) {
+        await fs.promises.rm(file, { force: true });
+        this.metaCache.delete(file);
+        this.forkMetaCache.delete(file);
+        removedFiles.add(file);
+      }
+    }
+    for (const file of removedFiles) {
       // clean up empty date directories
       let dir = path.dirname(file);
-      const root = path.resolve(this.dataDir(opts));
       for (let i = 0; i < 6; i += 1) {
         try {
           const entries = await fs.promises.readdir(dir);
@@ -766,10 +958,13 @@ class CodexAdapter implements AgentAdapter {
         }
       }
     }
-    await this.removeThreadRow(session.id, opts);
+    await this.removeThreadRows(ids, opts);
   }
 
-  private async removeThreadRow(id: string, opts: AgentOptions): Promise<void> {
+  private async removeThreadRows(
+    ids: ReadonlySet<string>,
+    opts: AgentOptions
+  ): Promise<void> {
     const dbPath = await this.findStateDb(opts);
     if (!dbPath) return;
     const sqlite = getNodeSqlite();
@@ -777,7 +972,10 @@ class CodexAdapter implements AgentAdapter {
     let db: any;
     try {
       db = new sqlite.DatabaseSync(dbPath);
-      db.prepare('DELETE FROM threads WHERE id = ?').run(id);
+      const statement = db.prepare('DELETE FROM threads WHERE id = ?');
+      for (const id of ids) {
+        statement.run(id);
+      }
     } catch {
       // ignore a locked or incompatible database; the rollout file has already been removed
     } finally {
@@ -812,6 +1010,7 @@ class CodexAdapter implements AgentAdapter {
 
   invalidateCaches(): void {
     this.metaCache.clear();
+    this.forkMetaCache.clear();
   }
 }
 

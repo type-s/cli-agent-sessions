@@ -78,6 +78,16 @@ interface RewriteChanges {
   sessionId?: string;
 }
 
+interface TransferSegment {
+  sourceId: string;
+  targetId: string;
+  sourceFile: string;
+  sourceSessionDir: string;
+  targetFile: string;
+  targetSessionDir: string;
+  changes: RewriteChanges;
+}
+
 interface CollectedFile {
   relative: string;
   absolute: string;
@@ -356,81 +366,136 @@ export async function transferClaudeSession(
   }
 
   const sourceFile = session.filePath;
-  const sourceSessionDir = path.join(path.dirname(sourceFile), session.id);
+  const sourceDir = path.dirname(sourceFile);
   const targetDir = resolveClaudeProjectDir(opts, targetProject, knownSessions);
   const targetId = mode === 'copy' ? crypto.randomUUID() : session.id;
   const targetFile = path.join(targetDir, `${targetId}.jsonl`);
-  const targetSessionDir = path.join(targetDir, targetId);
 
-  if (path.resolve(targetFile) === path.resolve(sourceFile)) {
-    throw new Error(t('The target project folder is the same as the current one.'));
+  // A moved merged session must take its earlier continued segments too; otherwise the old files in the
+  // source project would point at a missing target and reappear as separate sessions.
+  const segments: TransferSegment[] = [];
+  if (mode === 'move') {
+    const seenIds = new Set<string>();
+    for (const id of session.continuedFrom ?? []) {
+      if (id === session.id || !isSafeSessionId(id) || seenIds.has(id)) {
+        continue;
+      }
+      seenIds.add(id);
+      const segmentFile = path.join(sourceDir, `${id}.jsonl`);
+      if (!pathExists(segmentFile)) continue;
+      segments.push({
+        sourceId: id,
+        targetId: id,
+        sourceFile: segmentFile,
+        sourceSessionDir: path.join(sourceDir, id),
+        targetFile: path.join(targetDir, `${id}.jsonl`),
+        targetSessionDir: path.join(targetDir, id),
+        changes: { cwd: targetProject },
+      });
+    }
   }
-  if (pathExists(targetFile)) {
-    throw new Error(
-      t(
-        'A transcript with the same session ID already exists in the target project: {0}',
-        targetFile
-      )
-    );
-  }
-  if (pathExists(targetSessionDir)) {
-    throw new Error(
-      t(
-        'A session folder with the same ID already exists in the target project: {0}',
-        targetSessionDir
-      )
-    );
+  segments.push({
+    sourceId: session.id,
+    targetId,
+    sourceFile,
+    sourceSessionDir: path.join(sourceDir, session.id),
+    targetFile,
+    targetSessionDir: path.join(targetDir, targetId),
+    changes: {
+      cwd: targetProject,
+      sessionId: mode === 'copy' ? targetId : undefined,
+    },
+  });
+
+  for (const segment of segments) {
+    if (
+      path.resolve(segment.targetFile) === path.resolve(segment.sourceFile)
+    ) {
+      throw new Error(
+        t('The target project folder is the same as the current one.')
+      );
+    }
+    if (pathExists(segment.targetFile)) {
+      throw new Error(
+        t(
+          'A transcript with the same session ID already exists in the target project: {0}',
+          segment.targetFile
+        )
+      );
+    }
+    if (pathExists(segment.targetSessionDir)) {
+      throw new Error(
+        t(
+          'A session folder with the same ID already exists in the target project: {0}',
+          segment.targetSessionDir
+        )
+      );
+    }
   }
 
-  const sourceText = await fs.promises.readFile(sourceFile, 'utf8');
-  const changes: RewriteChanges = {
-    cwd: targetProject,
-    sessionId: mode === 'copy' ? targetId : undefined,
-  };
-  const rewritten = rewriteJsonlSession(sourceText, changes);
-
-  let targetFileCreated = false;
-  let targetSessionDirCreated = false;
-  let files = 1;
+  const createdFiles: string[] = [];
+  const createdSessionDirs: string[] = [];
+  let files = 0;
+  let rewrittenEvents = 0;
   try {
     await fs.promises.mkdir(targetDir, { recursive: true });
-    await atomicWriteFile(targetFile, rewritten.text);
-    targetFileCreated = true;
-
-    if (pathExists(sourceSessionDir)) {
-      targetSessionDirCreated = true;
-      files += await copySessionDirectory(
-        sourceSessionDir,
-        targetSessionDir,
-        changes
+    for (const segment of segments) {
+      const sourceText = await fs.promises.readFile(
+        segment.sourceFile,
+        'utf8'
       );
+      const rewritten = rewriteJsonlSession(sourceText, segment.changes);
+      await atomicWriteFile(segment.targetFile, rewritten.text);
+      createdFiles.push(segment.targetFile);
+      files += 1;
+      rewrittenEvents += rewritten.changed;
+      if (pathExists(segment.sourceSessionDir)) {
+        createdSessionDirs.push(segment.targetSessionDir);
+        files += await copySessionDirectory(
+          segment.sourceSessionDir,
+          segment.targetSessionDir,
+          segment.changes
+        );
+      }
     }
 
     let sourceRemoved = true;
     if (mode === 'move') {
-      try {
-        await fs.promises.rm(sourceFile, { force: true });
-        if (pathExists(sourceSessionDir)) {
-          await fs.promises.rm(sourceSessionDir, {
-            recursive: true,
-            force: true,
-          });
+      for (const segment of segments) {
+        try {
+          await fs.promises.rm(segment.sourceFile, { force: true });
+          if (pathExists(segment.sourceSessionDir)) {
+            await fs.promises.rm(segment.sourceSessionDir, {
+              recursive: true,
+              force: true,
+            });
+          }
+        } catch {
+          // The target copies are complete; keep any undeleted source files to avoid data loss
+          sourceRemoved = false;
         }
-      } catch {
-        // The target copy is complete; keep the source when deletion fails to avoid data loss
-        sourceRemoved = false;
       }
     }
 
     let historyEntries = 0;
     let warning: string | undefined;
     try {
-      historyEntries = await patchHistory(
-        opts,
-        session.id,
-        targetProject,
-        mode === 'copy' ? targetId : undefined
-      );
+      if (mode === 'move') {
+        for (const segment of segments) {
+          historyEntries += await patchHistory(
+            opts,
+            segment.sourceId,
+            targetProject
+          );
+        }
+      } else {
+        historyEntries = await patchHistory(
+          opts,
+          session.id,
+          targetProject,
+          targetId
+        );
+      }
     } catch (error) {
       warning = error instanceof Error ? error.message : String(error);
     }
@@ -441,19 +506,21 @@ export async function transferClaudeSession(
       targetProject,
       filePath: targetFile,
       files,
-      rewrittenEvents: rewritten.changed,
+      rewrittenEvents,
       historyEntries,
       sourceRemoved,
       warning,
     };
   } catch (error) {
-    if (targetFileCreated) {
-      await fs.promises.rm(targetFile, { force: true }).catch(() => undefined);
+    for (const file of createdFiles) {
+      await fs.promises.rm(file, { force: true }).catch(() => undefined);
     }
-    if (targetSessionDirCreated || pathExists(targetSessionDir)) {
-      await fs.promises
-        .rm(targetSessionDir, { recursive: true, force: true })
-        .catch(() => undefined);
+    for (const dir of createdSessionDirs) {
+      if (pathExists(dir)) {
+        await fs.promises
+          .rm(dir, { recursive: true, force: true })
+          .catch(() => undefined);
+      }
     }
     throw error;
   }

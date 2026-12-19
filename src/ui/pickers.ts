@@ -315,9 +315,17 @@ export async function pickSession(
     .map((session) => {
       const agentName = agentNames.get(session.agent) || session.agent;
       const relative = formatRelativeTime(session.lastActive);
+      const continued = session.continuedFrom ?? [];
+      const mergedSegments = continued.length + 1;
       return {
         label: session.title,
-        description: `${agentName} · ${relative}`,
+        description: `${agentName} · ${relative}${
+          session.forkedFrom ? ` · ${t('Fork')}` : ''
+        }${
+          mergedSegments > 1
+            ? ` · ${t('Merged {0} segments', mergedSegments)}`
+            : ''
+        }`,
         detail: `${session.projectPath || t('Unknown project')} · ${session.id}`,
         iconPath: new vscode.ThemeIcon(
           agentIcons.get(session.agent) || 'comment-discussion'
@@ -328,6 +336,8 @@ export async function pickSession(
           session.title,
           session.projectPath,
           session.id,
+          ...continued,
+          session.forkedFrom || '',
           agentName,
           session.agent,
         ]

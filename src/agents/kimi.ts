@@ -478,6 +478,16 @@ class KimiAdapter implements AgentAdapter {
         const existing = byId.get(ref.id);
         const lastActive = Math.max(stat?.mtimeMs ?? 0, updated);
         if (existing && existing.lastActive >= lastActive) continue;
+        const forkedFromRaw = this.stateValue(state, [
+          'forkedFrom',
+          'forked_from',
+        ]);
+        const forkedFrom =
+          typeof forkedFromRaw === 'string' &&
+          forkedFromRaw.trim() &&
+          forkedFromRaw.trim() !== ref.id
+            ? forkedFromRaw.trim()
+            : undefined;
         const session: SessionInfo = {
           agent: 'kimi',
           id: ref.id,
@@ -494,6 +504,7 @@ class KimiAdapter implements AgentAdapter {
           lastActive,
           size: stat?.size ?? 0,
           promptCount: meta.promptCount,
+          ...(forkedFrom ? { forkedFrom } : {}),
         };
         byId.set(ref.id, session);
       }

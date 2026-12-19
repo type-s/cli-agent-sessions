@@ -374,12 +374,20 @@ export function registerCommands(
             : t(
                 'This removes the local session transcript and any subagent files.'
               );
+      const continued = session.continuedFrom ?? [];
+      const mergedNote =
+        continued.length > 0
+          ? ` ${t(
+              'This merged session contains {0} continued segments; all of their transcripts and history index entries will be removed.',
+              continued.length + 1
+            )}`
+          : '';
       const deleteLabel = t('Delete');
       const choice = await vscode.window.showWarningMessage(
         t(
           'Delete session "{0}"? {1} This cannot be undone.',
           truncate(session.title, 80),
-          detail
+          `${detail}${mergedNote}`
         ),
         { modal: true },
         deleteLabel
