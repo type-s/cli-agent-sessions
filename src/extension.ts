@@ -161,7 +161,9 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       const snapshot = await service.getSnapshot(claimed.session.agent);
       const current = snapshot?.sessions.find(
-        (session) => session.id === claimed.session.id
+        (session) =>
+          session.id === claimed.session.id ||
+          session.continuedFrom?.includes(claimed.session.id)
       );
       const session = current
         ? { ...current, projectPath: claimed.session.projectPath }

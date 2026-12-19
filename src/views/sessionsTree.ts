@@ -265,10 +265,16 @@ export class SessionNode extends TreeNode {
       vscode.TreeItemCollapsibleState.None
     );
     item.id = `session:${this.session.agent}:${this.session.id}`;
+    const continued = this.session.continuedFrom ?? [];
+    const mergedSegments = continued.length + 1;
     item.description = [
       formatRelativeTime(this.session.lastActive),
       this.session.promptCount > 0
         ? t('{0} prompts', this.session.promptCount)
+        : '',
+      this.session.forkedFrom ? t('Fork') : '',
+      mergedSegments > 1
+        ? t('Merged {0} segments', mergedSegments)
         : '',
     ]
       .filter(Boolean)
@@ -280,6 +286,20 @@ export class SessionNode extends TreeNode {
       [t('Last active'), formatDateTime(this.session.lastActive)],
       [t('Session ID'), this.session.id],
       [t('Prompt count'), String(this.session.promptCount)],
+      ...(this.session.forkedFrom
+        ? [
+            [t('Forked from'), this.session.forkedFrom] as [string, string],
+          ]
+        : []),
+      ...(mergedSegments > 1
+        ? [
+            [t('Merged segments'), String(mergedSegments)] as [
+              string,
+              string,
+            ],
+            [t('Merged from'), continued.join(', ')] as [string, string],
+          ]
+        : []),
       [t('Transcript file'), this.session.filePath || t('None')],
     ]);
     item.contextValue = this.contextValue;

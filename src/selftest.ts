@@ -1475,6 +1475,774 @@ async function testClaudeSessionCwdChanges(): Promise<void> {
   }
 }
 
+async function testClaudeContinuedSessions(): Promise<void> {
+  console.log('• Claude 续接会话（continued-in）');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisecontinue'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'file_check');
+    const targetProject = path.join(root, 'projects', 'moved_project');
+    const copyProject = path.join(root, 'projects', 'copied_project');
+    const cycleProject = path.join(root, 'projects', 'cycle_project');
+    for (const dir of [project, targetProject, copyProject, cycleProject]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const options: AgentOptions = {
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'claude',
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    };
+    const projectDir = path.join(
+      home,
+      '.claude',
+      'projects',
+      encodeClaudeDir(project)
+    );
+    const cycleDir = path.join(
+      home,
+      '.claude',
+      'projects',
+      encodeClaudeDir(cycleProject)
+    );
+    const a = 'a1111111-1111-4111-8111-111111111111';
+    const b = 'b2222222-2222-4222-8222-222222222222';
+    const c = 'c3333333-3333-4333-8333-333333333333';
+    const d = 'd4444444-4444-4444-8444-444444444444';
+    const p = 'e5555555-5555-4555-8555-555555555555';
+    const e = 'f6666666-6666-4666-8666-666666666666';
+    const f = 'a7777777-7777-4777-8777-777777777777';
+    const writeConversation = (
+      dir: string,
+      id: string,
+      sessionProject: string,
+      title: string,
+      text: string,
+      timestamp: string,
+      continuedIn?: string
+    ): void => {
+      const entries: Array<Record<string, any>> = [
+        { type: 'ai-title', aiTitle: title, sessionId: id },
+        {
+          type: 'user',
+          sessionId: id,
+          cwd: sessionProject,
+          timestamp,
+          origin: { kind: 'human' },
+          message: { role: 'user', content: text },
+        },
+        {
+          type: 'assistant',
+          sessionId: id,
+          timestamp,
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: `${text} reply` }],
+          },
+        },
+      ];
+      if (continuedIn) {
+        entries.push({
+          type: 'continued-in',
+          timestamp,
+          sessionId: id,
+          continuedInSessionId: continuedIn,
+        });
+      }
+      writeJsonl(path.join(dir, `${id}.jsonl`), entries);
+    };
+
+    writeConversation(
+      projectDir,
+      a,
+      project,
+      '旧标题',
+      '第一段问题',
+      '2026-12-14T12:49:29.698Z',
+      b
+    );
+    writeConversation(
+      projectDir,
+      b,
+      project,
+      '中间标题',
+      '第二段问题',
+      '2026-12-14T12:52:00.000Z',
+      c
+    );
+    writeConversation(
+      projectDir,
+      c,
+      project,
+      '最终标题',
+      '最终问题',
+      '2026-12-14T13:00:00.000Z'
+    );
+    writeConversation(
+      projectDir,
+      d,
+      project,
+      '悬空续接',
+      '目标缺失',
+      '2026-12-14T14:00:00.000Z',
+      'ffffffff-ffff-4fff-8fff-ffffffffffff'
+    );
+    writeConversation(
+      projectDir,
+      p,
+      project,
+      '独立会话',
+      '独立问题',
+      '2026-12-14T15:00:00.000Z'
+    );
+    writeConversation(
+      cycleDir,
+      e,
+      cycleProject,
+      '循环一',
+      '循环问题一',
+      '2026-12-14T16:00:00.000Z',
+      f
+    );
+    writeConversation(
+      cycleDir,
+      f,
+      cycleProject,
+      '循环二',
+      '循环问题二',
+      '2026-12-14T16:01:00.000Z',
+      e
+    );
+
+    for (const id of [a, b, c]) {
+      writeJsonl(path.join(projectDir, id, 'subagents', 'agent-1.jsonl'), [
+        {
+          type: 'user',
+          sessionId: id,
+          cwd: project,
+          message: { role: 'user', content: `子代理 ${id}` },
+        },
+      ]);
+    }
+
+    const historyFile = path.join(home, '.claude', 'history.jsonl');
+    const historyEntries: Array<Record<string, any>> = [];
+    const addHistory = (
+      id: string,
+      sessionProject: string,
+      count: number
+    ): void => {
+      for (let index = 0; index < count; index += 1) {
+        historyEntries.push({
+          display: `${id} prompt ${index}`,
+          project: sessionProject,
+          sessionId: id,
+          timestamp: 1765710000000 + index,
+        });
+      }
+    };
+    addHistory(a, project, 1);
+    addHistory(b, project, 2);
+    addHistory(c, project, 3);
+    addHistory(d, project, 1);
+    addHistory(p, project, 1);
+    addHistory(e, cycleProject, 1);
+    addHistory(f, cycleProject, 1);
+    writeJsonl(historyFile, historyEntries);
+
+    let sessions = await claudeAdapter.listSessions(options);
+    assertEqual(sessions.length, 5, '续接会话合并后只保留最新会话及无关联会话');
+    const byId = new Map(sessions.map((session) => [session.id, session]));
+    assert(!byId.has(a) && !byId.has(b), '被续接的旧会话不单独展示');
+    assert(byId.has(d), '续接目标缺失时保留原会话');
+    assert(byId.has(p), '独立会话保持展示');
+    assert(byId.has(e) && byId.has(f), '循环续接不隐藏任何会话');
+    const merged = byId.get(c)!;
+    assertEqual(merged.continuedFrom, [a, b], '合并按从旧到新记录续接来源');
+    assertEqual(merged.promptCount, 6, '合并后汇总历史提示词数量');
+    assertEqual(merged.title, '最终标题', '合并后使用最新会话标题');
+    assertEqual(merged.titleSource, 'ai', '合并后标题来源来自最新会话');
+    assertEqual(merged.projectPath, project, '合并后项目路径正确');
+    assertEqual(
+      claudeAdapter.resumeCommand(merged, options),
+      { command: 'claude', args: ['--resume', c] },
+      '恢复命令使用最新会话 ID'
+    );
+
+    // Move: the whole continuation chain moves together and stays merged in the target project
+    const moved = await transferClaudeSession(
+      merged,
+      options,
+      targetProject,
+      'move',
+      sessions
+    );
+    assertEqual(moved.sessionId, c, '移动合并会话保留最新 ID');
+    assertEqual(moved.sourceRemoved, true, '移动合并会话删除全部源文件');
+    const movedDir = path.dirname(moved.filePath);
+    for (const id of [a, b, c]) {
+      assert(
+        fs.existsSync(path.join(movedDir, `${id}.jsonl`)),
+        `移动后目标包含续接片段 ${id}`
+      );
+      assert(
+        !fs.existsSync(path.join(projectDir, `${id}.jsonl`)),
+        `移动后源目录移除续接片段 ${id}`
+      );
+      assert(
+        !fs.existsSync(path.join(projectDir, id)),
+        `移动后源目录移除子代理 ${id}`
+      );
+      assert(
+        transcriptValues(path.join(movedDir, `${id}.jsonl`), 'cwd').every(
+          (cwd) => cwd === targetProject
+        ),
+        `移动改写续接片段 cwd ${id}`
+      );
+    }
+    assert(
+      readJsonLines(path.join(movedDir, `${a}.jsonl`)).some(
+        (entry) =>
+          entry.type === 'continued-in' &&
+          entry.continuedInSessionId === b
+      ),
+      '移动后保留续接关联'
+    );
+    let history = readJsonLines(historyFile);
+    for (const id of [a, b, c]) {
+      assert(
+        history
+          .filter((entry) => entry.sessionId === id)
+          .every((entry) => entry.project === targetProject),
+        `移动更新续接片段 history ${id}`
+      );
+    }
+
+    claudeAdapter.invalidateCaches();
+    sessions = await claudeAdapter.listSessions(options);
+    assertEqual(sessions.length, 5, '移动后续接链仍只展示一条合并会话');
+    const movedMerged = sessions.find((session) => session.id === c);
+    assert(movedMerged, '移动后找到合并会话');
+    assertEqual(
+      movedMerged!.projectPath,
+      targetProject,
+      '移动后合并会话归属目标项目'
+    );
+    assertEqual(
+      movedMerged!.continuedFrom,
+      [a, b],
+      '移动后合并来源保持不变'
+    );
+    assertEqual(movedMerged!.promptCount, 6, '移动后汇总提示词数量不变');
+
+    // Copy: only the latest transcript is copied as a new standalone session; the source chain stays merged
+    const copied = await transferClaudeSession(
+      movedMerged!,
+      options,
+      copyProject,
+      'copy',
+      sessions
+    );
+    assert(copied.sessionId !== c, '复制合并会话生成新的 ID');
+    assert(
+      fs.existsSync(path.join(movedDir, `${c}.jsonl`)),
+      '复制保留源合并会话'
+    );
+    assert(
+      !fs.existsSync(path.join(path.dirname(copied.filePath), `${a}.jsonl`)),
+      '复制不复制旧续接片段'
+    );
+    claudeAdapter.invalidateCaches();
+    sessions = await claudeAdapter.listSessions(options);
+    const copiedSession = sessions.find(
+      (session) => session.id === copied.sessionId
+    );
+    assert(copiedSession, '复制后扫描到新独立会话');
+    assertEqual(
+      copiedSession!.projectPath,
+      copyProject,
+      '复制会话归属新项目'
+    );
+    assert(
+      !copiedSession!.continuedFrom || copiedSession!.continuedFrom.length === 0,
+      '复制会话不携带旧续接链'
+    );
+    assertEqual(sessions.length, 6, '复制后会话总数');
+
+    // Delete: remove the merged conversation together with every continued segment
+    await claudeAdapter.deleteSession(movedMerged!, options);
+    for (const id of [a, b, c]) {
+      assert(
+        !fs.existsSync(path.join(movedDir, `${id}.jsonl`)),
+        `删除合并会话移除转录 ${id}`
+      );
+      assert(
+        !fs.existsSync(path.join(movedDir, id)),
+        `删除合并会话移除子代理 ${id}`
+      );
+    }
+    history = readJsonLines(historyFile);
+    for (const id of [a, b, c]) {
+      assert(
+        !history.some((entry) => entry.sessionId === id),
+        `删除合并会话移除 history ${id}`
+      );
+    }
+    claudeAdapter.invalidateCaches();
+    sessions = await claudeAdapter.listSessions(options);
+    assertEqual(sessions.length, 5, '删除合并会话后剩余会话数');
+    assert(
+      sessions.some((session) => session.id === copied.sessionId),
+      '删除源合并会话不影响复制出的独立会话'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function testOtherAgentContinuations(): Promise<void> {
+  console.log('• 其他 Agent 的续接、分段与分支');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cliseothercont'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'app');
+    fs.mkdirSync(project, { recursive: true });
+    const makeOptions = (binaryPath: string): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath,
+      extraArgs: [],
+      maxSessionsPerProject: 50,
+    });
+
+    // Codex CLI: forked_from_id chains with copied history merge into the newest session
+    const codexRoot = path.join(home, '.codex', 'sessions', '2026', '01', '02');
+    const codexA = 'a1000000-0000-4000-8000-000000000001';
+    const codexB = 'b1000000-0000-4000-8000-000000000002';
+    const codexC = 'c1000000-0000-4000-8000-000000000003';
+    const codexD = 'd1000000-0000-4000-8000-000000000004';
+    const codexE = 'e1000000-0000-4000-8000-000000000005';
+    const writeCodexRollout = (
+      id: string,
+      stamp: string,
+      prompt: string,
+      fork?: { parentId?: string; historyBase?: string }
+    ): string => {
+      const file = path.join(
+        codexRoot,
+        `rollout-2026-01-02T03-04-05-${id}.jsonl`
+      );
+      const payload: Record<string, any> = { id, cwd: project };
+      if (fork?.parentId) payload.forked_from_id = fork.parentId;
+      if (fork?.historyBase) {
+        payload.history_base = { thread_id: fork.historyBase };
+      }
+      writeJsonl(file, [
+        { timestamp: stamp, type: 'session_meta', payload },
+        {
+          timestamp: stamp,
+          type: 'event_msg',
+          payload: { type: 'user_message', message: prompt },
+        },
+        {
+          timestamp: stamp,
+          type: 'response_item',
+          payload: {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: `${prompt} 回答` }],
+          },
+        },
+      ]);
+      return file;
+    };
+    const fileA = writeCodexRollout(
+      codexA,
+      '2026-01-02T03:04:05.000Z',
+      '旧 Codex 问题'
+    );
+    const fileB = writeCodexRollout(
+      codexB,
+      '2026-01-02T03:05:05.000Z',
+      '中间 Codex 问题',
+      { parentId: codexA }
+    );
+    const fileC = writeCodexRollout(
+      codexC,
+      '2026-01-02T03:06:05.000Z',
+      '最新 Codex 问题',
+      { parentId: codexB }
+    );
+    const fileD = writeCodexRollout(
+      codexD,
+      '2026-01-02T03:07:05.000Z',
+      '引用父历史 Codex'
+    );
+    const fileE = writeCodexRollout(
+      codexE,
+      '2026-01-02T03:08:05.000Z',
+      '引用子 Codex',
+      { parentId: codexD, historyBase: codexD }
+    );
+    const codexOptions = makeOptions('codex');
+    let codexSessions = await codexAdapter.listSessions(codexOptions);
+    assertEqual(codexSessions.length, 3, 'Codex fork 链合并后会话数');
+    const codexById = new Map(
+      codexSessions.map((session) => [session.id, session])
+    );
+    assert(!codexById.has(codexA) && !codexById.has(codexB), 'Codex 复制式 fork 隐藏父会话');
+    assertEqual(
+      codexById.get(codexC)?.continuedFrom,
+      [codexA, codexB],
+      'Codex fork 链记录父会话顺序'
+    );
+    assertEqual(
+      codexById.get(codexC)?.title,
+      '最新 Codex 问题',
+      'Codex 合并后使用最新会话标题'
+    );
+    assertEqual(
+      codexAdapter.resumeCommand(codexById.get(codexC)!, codexOptions),
+      { command: 'codex', args: ['resume', codexC] },
+      'Codex 恢复使用最新会话 ID'
+    );
+    assert(
+      codexById.has(codexD) && codexById.has(codexE),
+      'Codex 引用式 fork 保留父子会话'
+    );
+    assert(
+      !codexById.get(codexE)?.continuedFrom,
+      'Codex 引用式 fork 不隐藏父会话'
+    );
+
+    // SQLite threads path uses the same fork metadata from rollout headers
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+    let dbPath = '';
+    if (DatabaseSync) {
+      dbPath = path.join(home, '.codex', 'state_1.sqlite');
+      const db = new DatabaseSync(dbPath);
+      db.exec(
+        'CREATE TABLE threads (id TEXT, rollout_path TEXT, cwd TEXT, title TEXT, updated_at_ms INTEGER, archived INTEGER)'
+      );
+      const insert = db.prepare(
+        'INSERT INTO threads (id, rollout_path, cwd, title, updated_at_ms, archived) VALUES (?, ?, ?, ?, ?, 0)'
+      );
+      const rows: Array<[string, string, string]> = [
+        [codexA, fileA, 'DB 旧标题'],
+        [codexB, fileB, 'DB 中间标题'],
+        [codexC, fileC, 'DB 最新标题'],
+        [codexD, fileD, 'DB 引用父标题'],
+        [codexE, fileE, 'DB 引用子标题'],
+      ];
+      rows.forEach(([id, file, title], index) => {
+        insert.run(id, file, project, title, Date.now() + index);
+      });
+      db.close();
+      codexAdapter.invalidateCaches();
+      codexSessions = await codexAdapter.listSessions(codexOptions);
+      assertEqual(codexSessions.length, 3, 'Codex SQLite 路径合并 fork 链');
+      const dbC = codexSessions.find((session) => session.id === codexC);
+      assert(dbC, 'Codex SQLite 路径保留最新子会话');
+      assertEqual(
+        dbC!.continuedFrom,
+        [codexA, codexB],
+        'Codex SQLite 路径记录续接来源'
+      );
+      await codexAdapter.deleteSession(dbC!, codexOptions);
+      for (const file of [fileA, fileB, fileC]) {
+        assert(!fs.existsSync(file), `Codex 删除合并会话移除 rollout ${path.basename(file)}`);
+      }
+      assert(fs.existsSync(fileD) && fs.existsSync(fileE), 'Codex 删除不动引用式 fork');
+      const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+      const remaining = verifyDb
+        .prepare('SELECT id FROM threads ORDER BY id')
+        .all() as Array<{ id: string }>;
+      verifyDb.close();
+      assertEqual(
+        remaining.map((row) => row.id),
+        [codexD, codexE],
+        'Codex 删除合并会话清理整条线程记录'
+      );
+    } else {
+      await codexAdapter.deleteSession(codexById.get(codexC)!, codexOptions);
+      for (const file of [fileA, fileB, fileC]) {
+        assert(!fs.existsSync(file), `Codex 删除合并会话移除 rollout ${path.basename(file)}`);
+      }
+      assert(fs.existsSync(fileD) && fs.existsSync(fileE), 'Codex 删除不动引用式 fork');
+    }
+
+    // TRAE CLI: resumed sessions may split into multiple rollout segments with the same session ID
+    const traeRoot = path.join(home, '.trae', 'cli', 'sessions', '2026', '01', '02');
+    const traeSegId = '55555555-5555-4555-8555-555555555555';
+    const traeTurnId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const traeSegOne = path.join(
+      traeRoot,
+      `rollout-2026-01-02T03-04-05-${traeSegId}.jsonl`
+    );
+    const traeSegTwo = path.join(
+      traeRoot,
+      `rollout-2026-01-02T04-00-00-${traeSegId}_${traeTurnId}.jsonl`
+    );
+    writeJsonl(traeSegOne, [
+      {
+        timestamp: '2026-01-02T03:04:05.000Z',
+        type: 'session_meta',
+        payload: { id: traeSegId, cwd: project },
+      },
+      {
+        timestamp: '2026-01-02T03:04:06.000Z',
+        type: 'event_msg',
+        payload: { type: 'user_message', message: 'TRAE 第一段' },
+      },
+      {
+        timestamp: '2026-01-02T03:04:07.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'TRAE 回答一' }],
+        },
+      },
+    ]);
+    writeJsonl(traeSegTwo, [
+      {
+        timestamp: '2026-01-02T04:00:01.000Z',
+        type: 'turn_context',
+        payload: { cwd: project },
+      },
+      {
+        timestamp: '2026-01-02T04:00:02.000Z',
+        type: 'event_msg',
+        payload: { type: 'user_message', message: 'TRAE 第二段' },
+      },
+      {
+        timestamp: '2026-01-02T04:00:03.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'TRAE 回答二' }],
+        },
+      },
+    ]);
+    const traeParentId = '61000000-0000-4000-8000-000000000001';
+    const traeChildId = '62000000-0000-4000-8000-000000000002';
+    const traeParentFile = path.join(
+      traeRoot,
+      `rollout-2026-01-02T05-00-00-${traeParentId}.jsonl`
+    );
+    const traeChildFile = path.join(
+      traeRoot,
+      `rollout-2026-01-02T06-00-00-${traeChildId}.jsonl`
+    );
+    writeJsonl(traeParentFile, [
+      {
+        timestamp: '2026-01-02T05:00:00.000Z',
+        type: 'session_meta',
+        payload: { id: traeParentId, cwd: project },
+      },
+      {
+        timestamp: '2026-01-02T05:00:01.000Z',
+        type: 'event_msg',
+        payload: { type: 'user_message', message: 'TRAE 父问题' },
+      },
+      {
+        timestamp: '2026-01-02T05:00:02.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'TRAE 父回答' }],
+        },
+      },
+    ]);
+    writeJsonl(traeChildFile, [
+      {
+        timestamp: '2026-01-02T06:00:00.000Z',
+        type: 'session_meta',
+        payload: {
+          id: traeChildId,
+          cwd: project,
+          forked_from_id: traeParentId,
+        },
+      },
+      {
+        timestamp: '2026-01-02T06:00:01.000Z',
+        type: 'event_msg',
+        payload: { type: 'user_message', message: 'TRAE 子问题' },
+      },
+      {
+        timestamp: '2026-01-02T06:00:02.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'TRAE 子回答' }],
+        },
+      },
+    ]);
+    const traeOptions = makeOptions('traex');
+    let traeSessions = await traeAdapter.listSessions(traeOptions);
+    assertEqual(traeSessions.length, 2, 'TRAE 分段与 fork 合并后会话数');
+    const traeById = new Map(
+      traeSessions.map((session) => [session.id, session])
+    );
+    const traeSegSession = traeById.get(traeSegId)!;
+    assert(traeSegSession, 'TRAE 分段会话只展示一条');
+    assertEqual(
+      traeSegSession.segmentFiles?.length,
+      2,
+      'TRAE 分段会话记录全部 rollout 文件'
+    );
+    assertEqual(
+      traeSegSession.promptCount,
+      2,
+      'TRAE 分段会话汇总提示词数量'
+    );
+    assertEqual(traeSegSession.title, 'TRAE 第一段', 'TRAE 分段会话沿用首段标题');
+    const traeMergedSession = traeById.get(traeChildId)!;
+    assert(traeMergedSession, 'TRAE fork 保留最新子会话');
+    assert(!traeById.has(traeParentId), 'TRAE fork 隐藏父会话');
+    assertEqual(
+      traeMergedSession.continuedFrom,
+      [traeParentId],
+      'TRAE fork 记录父会话'
+    );
+    assertEqual(
+      traeAdapter.resumeCommand(traeMergedSession, traeOptions),
+      { command: 'traex', args: ['resume', traeChildId] },
+      'TRAE fork 恢复使用最新会话 ID'
+    );
+    const traeSegTranscript = await traeAdapter.readTranscript(
+      traeSegSession,
+      traeOptions,
+      100
+    );
+    assertEqual(
+      kinds(traeSegTranscript),
+      ['user', 'assistant', 'user', 'assistant'],
+      'TRAE 分段转录按顺序读取全部片段'
+    );
+    assert(
+      traeSegTranscript.events.some((event) => event.text.includes('TRAE 第二段')),
+      'TRAE 分段转录包含后续片段'
+    );
+    await traeAdapter.deleteSession(traeMergedSession, traeOptions);
+    assert(
+      !fs.existsSync(traeParentFile) && !fs.existsSync(traeChildFile),
+      'TRAE 删除 fork 会话移除父子 rollout'
+    );
+    assert(
+      fs.existsSync(traeSegOne) && fs.existsSync(traeSegTwo),
+      'TRAE 删除 fork 保留分段会话'
+    );
+    await traeAdapter.deleteSession(traeSegSession, traeOptions);
+    assert(
+      !fs.existsSync(traeSegOne) && !fs.existsSync(traeSegTwo),
+      'TRAE 删除分段会话移除全部片段'
+    );
+
+    // Kimi Code CLI: explicit /fork records forkedFrom in state.json; keep both sessions visible and mark the fork
+    const kimiRoot = path.join(home, '.kimi-code');
+    const kimiParentId = 'session_kimi_parent';
+    const kimiForkId = 'session_kimi_fork';
+    const makeKimiSession = (
+      id: string,
+      title: string,
+      forkedFrom?: string
+    ): string => {
+      const dir = path.join(kimiRoot, 'sessions', 'wd_app', id);
+      fs.mkdirSync(path.join(dir, 'agents', 'main'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'state.json'),
+        JSON.stringify({
+          title,
+          workDir: project,
+          updatedAt: '2026-01-02T03:04:09.000Z',
+          ...(forkedFrom ? { forkedFrom } : {}),
+        }),
+        'utf8'
+      );
+      writeJsonl(path.join(dir, 'agents', 'main', 'wire.jsonl'), [
+        {
+          type: 'turn.prompt',
+          input: [{ type: 'text', text: `${title} 问题` }],
+          origin: { kind: 'user' },
+          time: 1767323045000,
+        },
+      ]);
+      return dir;
+    };
+    const kimiParentDir = makeKimiSession(kimiParentId, 'Kimi 原会话');
+    const kimiForkDir = makeKimiSession(kimiForkId, 'Kimi 分支会话', kimiParentId);
+    writeJsonl(path.join(kimiRoot, 'session_index.jsonl'), [
+      { sessionId: kimiParentId, sessionDir: kimiParentDir, workDir: project },
+      { sessionId: kimiForkId, sessionDir: kimiForkDir, workDir: project },
+    ]);
+    const kimiSessions = await kimiAdapter.listSessions(makeOptions('kimi'));
+    assertEqual(kimiSessions.length, 2, 'Kimi 显式 fork 保留两条会话');
+    const kimiFork = kimiSessions.find((session) => session.id === kimiForkId);
+    assertEqual(kimiFork?.forkedFrom, kimiParentId, 'Kimi 读取 forkedFrom 分支标记');
+    assert(
+      !kimiSessions.find((session) => session.id === kimiParentId)?.forkedFrom,
+      'Kimi 原会话不带分支标记'
+    );
+
+    // GitHub Copilot CLI: /fork copies history and writes session.info(infoType=fork) with the parent id
+    const copilotId = 'copilot-fork-session';
+    const copilotParentId = 'copilot-parent-session';
+    const copilotDir = path.join(
+      home,
+      '.copilot',
+      'session-state',
+      copilotId
+    );
+    fs.mkdirSync(copilotDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(copilotDir, 'workspace.yaml'),
+      `id: ${copilotId}\ncwd: ${project}\nname: Copilot 分支\nupdated_at: 2026-01-02T03:04:09.000Z\n`,
+      'utf8'
+    );
+    writeJsonl(path.join(copilotDir, 'events.jsonl'), [
+      {
+        type: 'session.start',
+        timestamp: '2026-01-02T03:04:05.000Z',
+        data: { sessionId: copilotId, context: { cwd: project } },
+      },
+      {
+        type: 'session.info',
+        timestamp: '2026-01-02T03:04:06.000Z',
+        data: {
+          infoType: 'fork',
+          message: `Forked from "Copilot 原会话" (${copilotParentId}) as Copilot 分支`,
+        },
+      },
+      {
+        type: 'user.message',
+        timestamp: '2026-01-02T03:04:07.000Z',
+        data: { source: 'user', content: 'Copilot 分支问题' },
+      },
+    ]);
+    const copilotSessions = await copilotAdapter.listSessions(
+      makeOptions('copilot')
+    );
+    assertEqual(copilotSessions.length, 1, 'Copilot 扫描到 fork 会话');
+    assertEqual(
+      copilotSessions[0].forkedFrom,
+      copilotParentId,
+      'Copilot 从 session.info 解析父会话 ID'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testResumeHandoff(): Promise<void> {
   console.log('• 跨窗口恢复交接');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
@@ -1553,6 +2321,12 @@ async function scanRealData(): Promise<void> {
     console.log(
       `  读取 ${sessions.length} 个会话，${groups.length} 个项目`
     );
+    const mergedCount = sessions.filter(
+      (session) => (session.continuedFrom?.length ?? 0) > 0
+    ).length;
+    if (mergedCount > 0) {
+      console.log(`  其中 ${mergedCount} 个会话已合并续接片段`);
+    }
     for (const session of sessions.slice(0, 3)) {
       console.log(
         `  - [${session.titleSource}] ${truncate(
@@ -1589,6 +2363,8 @@ async function main(): Promise<void> {
     await testHelpers();
     await testMovedClaudeProject();
     await testClaudeSessionCwdChanges();
+    await testClaudeContinuedSessions();
+    await testOtherAgentContinuations();
     await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);
