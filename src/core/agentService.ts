@@ -33,6 +33,7 @@ export class AgentService {
       qoder: 'qoder.projectsDir',
       kimi: 'kimi.dataDir',
       trae: 'trae.dataDir',
+      minimax: 'minimax.dataDir',
     };
     const defaultBinaries: Record<AgentId, string> = {
       claude: 'claude',
@@ -43,6 +44,7 @@ export class AgentService {
       qoder: 'qoder',
       kimi: 'kimi',
       trae: 'traex',
+      minimax: 'mcode',
     };
     const override = expandHome(
       String(config.get<string>(dataDirKeys[agentId], '') || ''),

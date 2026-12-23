@@ -1,8 +1,8 @@
 {
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
-  "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、OpenClaude、Qoder、Kimi Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
-  "version": "0.5.3",
+  "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code, MiniMax Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、OpenClaude、Qoder、Kimi Code、MiniMax Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
+  "version": "0.5.4",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -43,6 +43,9 @@
     "kimi-code",
     "trae",
     "trae-cli",
+    "minimax",
+    "minimax-code",
+    "mcode",
     "agent",
     "agent-sessions",
     "session",
@@ -615,6 +618,27 @@
           },
           "default": [],
           "markdownDescription": "%config.trae.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.minimax.binaryPath": {
+          "type": "string",
+          "default": "mcode",
+          "markdownDescription": "%config.minimax.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.minimax.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.minimax.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.minimax.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.minimax.extraArgs.markdownDescription%",
           "scope": "machine-overridable"
         },
         "cliAgents.maxSessionsPerProject": {
