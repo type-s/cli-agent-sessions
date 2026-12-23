@@ -2,7 +2,7 @@
 
 **Session manager for the CLI agents you already use**
 
-Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
+Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code, MiniMax Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
 
 **English** · [简体中文](#简体中文)
 
@@ -41,7 +41,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
 - **Search everything** — fuzzy search across titles, project paths and session IDs; resume, view, or open the folder directly from a result.
-- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code and TRAE; only agents with a local config/data directory are shown.
+- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code, MiniMax Code and TRAE; only agents with a local config/data directory are shown.
 - **Mixed history in one tree** — each agent gets its own branch, but search, transcript viewing, project opening and resume work the same way across all of them.
 - **Local and private** — no HTTP server, no telemetry, no network requests.
 - **Always fresh** — file watchers refresh the tree when sessions change.
@@ -89,6 +89,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | OpenClaude CLI | Community | `~/.openclaude/projects` | `openclaude --resume <id>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <id>` |
 | Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <id>` |
+| MiniMax Code CLI | MiniMax | `~/.minimax/v2/sessions` | `mcode --session <id>` |
 | TRAE CLI | ByteDance | `~/.trae/cli/sessions` | `traex resume <id>` |
 
 ### Feature guide
@@ -114,18 +115,18 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 
 ### Agent support matrix
 
-| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Move / copy session | ✓ | — | — | — | — | — | — | — |
-| ZIP export / import | ✓ | — | — | — | — | — | — | — |
-| SQLite thread index | — | ✓ | — | — | — | — | — | — |
+| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Move / copy session | ✓ | — | — | — | — | — | — | — | — |
+| ZIP export / import | ✓ | — | — | — | — | — | — | — | — |
+| SQLite thread index | — | ✓ | — | — | — | — | — | ✓ | — |
 
 ### Agent-by-agent guide
 
@@ -223,6 +224,22 @@ Moonshot AI's Kimi Code CLI. Sessions are indexed in `session_index.jsonl`, meta
 - **Config:** `~/.kimi-code/config.toml`, `tui.toml`
 - **Environment:** `KIMI_CODE_HOME` is honored.
 
+#### MiniMax Code CLI (MiniMax)
+
+MiniMax Code (`mcode`, npm `@minimax-ai/code`) keeps a SQLite session catalog under `~/.minimax/v2/sqlite/runtime-state.sqlite` and date-sharded transcripts under `~/.minimax/v2/sessions/YYYY/MM/DD/<session>/`. The adapter reads the catalog for workspace and title metadata, filters internal and subagent sessions, and falls back to scanning session directories when `node:sqlite` is unavailable.
+
+- **Good for:** MiniMax Code users who want project-aware history, readable tool timelines and one-click resume by session ID.
+- **History:** `~/.minimax/v2/sessions/YYYY/MM/DD/<session>/messages.jsonl` (beside `manifest.json`)
+- **Index:** `~/.minimax/v2/sqlite/runtime-state.sqlite` → `local_runtime_sessions` (read-only when the extension host exposes `node:sqlite`)
+- **Titles:** catalog `title` → first user prompt → short session ID
+- **Project path:** catalog `workspace_dir` → `project_workspace_dir`
+- **Transcript:** `user`, `assistant` (text, thinking, `toolCall`) and `toolResult` messages; compaction summaries and injected `<system-reminder>` wrappers are handled
+- **Filtering:** hidden, task/subagent, `peek`, `cron` and `channel` sessions are skipped
+- **Resume:** `mcode --session <session-id>`
+- **New session:** `mcode [prompt]`
+- **Config:** `~/.minimax/config.yaml`, `mcp.json`, `hooks.json`
+- **Environment:** `MINIMAX_DATA_DIR` (legacy `MAVIS_DATA_DIR`) is honored; `cliAgents.minimax.dataDir` can point at a relocated data directory.
+
 #### TRAE CLI (ByteDance)
 
 TRAE CLI 2.0 ships as `traex`, a Codex-compatible rollout-based CLI. The adapter reads its date-based rollouts, archived sessions, user prompts, agent messages, tool calls and `history_mutation` records.
@@ -254,7 +271,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.3.vsix
+code --install-extension cli-agent-sessions-0.5.4.vsix
 ```
 
 **From source**
@@ -262,7 +279,7 @@ code --install-extension cli-agent-sessions-0.5.3.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.3.vsix
+code --install-extension cli-agent-sessions-0.5.4.vsix
 ```
 
 ### Quick start
@@ -350,6 +367,9 @@ Example keybinding:
 | `cliAgents.trae.binaryPath` | `traex` | TRAE CLI command or absolute executable path |
 | `cliAgents.trae.dataDir` | `""` | Override the TRAE data directory (default `~/.trae/cli`) |
 | `cliAgents.trae.extraArgs` | `[]` | Extra args when resuming/starting TRAE |
+| `cliAgents.minimax.binaryPath` | `mcode` | MiniMax Code CLI command or absolute executable path |
+| `cliAgents.minimax.dataDir` | `""` | Override the MiniMax Code data directory (default `~/.minimax`) |
+| `cliAgents.minimax.extraArgs` | `[]` | Extra args when resuming/starting MiniMax Code |
 | `cliAgents.maxSessionsPerProject` | `50` | Sessions shown per project; search always covers everything |
 | `cliAgents.workspace.autoExpand` | `true` | Pin and auto-expand the current workspace's session history |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
@@ -378,7 +398,8 @@ Example keybinding:
 - Reading Codex's `state_*.sqlite` requires the extension host runtime to expose `node:sqlite`; otherwise the extension falls back to rollout JSONL scanning.
 - If Codex holds the database lock during deletion, the `threads` row may remain; the rollout file is still removed.
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
-- Antigravity, Copilot, Kimi Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- Antigravity, Copilot, Kimi Code, MiniMax Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- MiniMax Code's local session format is not officially documented; the adapter targets the current v2 SQLite catalog and `messages.jsonl` layout and may need updates if that layout changes.
 - TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
 - After you move a Claude project folder and rename its encoded project directory manually, the extension prefers whichever recorded path actually exists, so a normal refresh picks up the new location. If the path contains hyphens, decoding from the directory name is still ambiguous; the extension asks for a working directory before resuming when no recorded path exists.
 - Session directory transfer and project ZIP archives support Claude Code only. Codex and the other agents have different storage/index models, so they cannot be relocated or restored this way.
@@ -406,7 +427,7 @@ src/
   extension.ts             activation, tree view, watchers, settings
   commands.ts              command handlers and argument coercion
   core/                    adapters contract, service, grouping, i18n, cross-window handoff, transfer/archive, utilities
-  agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot and Kimi adapters
+  agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot, Kimi and MiniMax adapters
   views/sessionsTree.ts    sidebar tree
   ui/                      terminal, actions, pickers, transcript Webview
   selftest.ts              headless adapter tests
@@ -442,7 +463,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
 - **全文搜索**：按标题、项目路径、会话 ID 搜索；结果中可直接恢复、查看或打开目录
-- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
+- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、MiniMax Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
 - **统一混合视图**：不同 Agent 各自成组，搜索、查看转录、打开目录和恢复会话的操作方式一致
 - **本地隐私**：无 HTTP 服务、无遥测、无网络请求
 - **自动刷新**：监听会话文件变化，树视图自动更新
@@ -490,6 +511,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | OpenClaude CLI | 社区 | `~/.openclaude/projects` | `openclaude --resume <会话ID>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <会话ID>` |
 | Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <会话ID>` |
+| MiniMax Code CLI | MiniMax | `~/.minimax/v2/sessions` | `mcode --session <会话ID>` |
 | TRAE CLI | ByteDance | `~/.trae/cli/sessions` | `traex resume <会话ID>` |
 
 ### 功能详解
@@ -515,18 +537,18 @@ Antigravity CLI                          已安装 · 2 个会话
 
 ### Agent 能力矩阵
 
-| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 移动 / 复制会话 | ✓ | — | — | — | — | — | — | — |
-| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — |
-| SQLite 线程索引 | — | ✓ | — | — | — | — | — | — |
+| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 移动 / 复制会话 | ✓ | — | — | — | — | — | — | — | — |
+| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — | — |
+| SQLite 线程索引 | — | ✓ | — | — | — | — | — | ✓ | — |
 
 ### 各 Agent 详细介绍
 
@@ -624,6 +646,22 @@ Moonshot AI 的 Kimi Code CLI。会话通过 `session_index.jsonl` 建立索引�
 - **配置：** `~/.kimi-code/config.toml`、`tui.toml`
 - **环境变量：** 支持 `KIMI_CODE_HOME`。
 
+#### MiniMax Code CLI（MiniMax）
+
+MiniMax Code（`mcode`，npm 包 `@minimax-ai/code`）使用 SQLite 会话索引 `~/.minimax/v2/sqlite/runtime-state.sqlite`，转录按日期存放在 `~/.minimax/v2/sessions/YYYY/MM/DD/<会话>/`。适配器从索引读取工作区与标题元数据，过滤内部会话与子代理会话，并在 `node:sqlite` 不可用时回退扫描会话目录。
+
+- **适合：** 希望按项目浏览 MiniMax Code 历史、查看可读的工具时间线，并按会话 ID 一键恢复的用户。
+- **会话：** `~/.minimax/v2/sessions/YYYY/MM/DD/<会话>/messages.jsonl`（与 `manifest.json` 同目录）
+- **索引：** `~/.minimax/v2/sqlite/runtime-state.sqlite` → `local_runtime_sessions`（扩展宿主支持 `node:sqlite` 时只读访问）
+- **标题：** 索引 `title` → 首条用户提示 → 会话 ID 前缀
+- **项目路径：** 索引 `workspace_dir` → `project_workspace_dir`
+- **转录：** `user`、`assistant`（文本、思考、`toolCall`）与 `toolResult` 消息；处理压缩摘要并剥离注入的 `<system-reminder>` 包装
+- **过滤：** 跳过隐藏会话、任务/子代理会话以及 `peek`、`cron`、`channel` 会话
+- **恢复：** `mcode --session <会话ID>`
+- **新会话：** `mcode [提示词]`
+- **配置：** `~/.minimax/config.yaml`、`mcp.json`、`hooks.json`
+- **环境变量：** 支持 `MINIMAX_DATA_DIR`（旧版 `MAVIS_DATA_DIR`）；也可用 `cliAgents.minimax.dataDir` 指向迁移后的数据目录。
+
 #### TRAE CLI（ByteDance）
 
 TRAE CLI 2.0 以 `traex` 命令发布，是基于 Codex rollout 的 CLI。适配器读取按日期存储的 rollout、归档会话、用户提示、Agent 消息、工具调用和 `history_mutation` 记录。
@@ -655,7 +693,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.3.vsix
+code --install-extension cli-agent-sessions-0.5.4.vsix
 ```
 
 **从源码构建**
@@ -663,7 +701,7 @@ code --install-extension cli-agent-sessions-0.5.3.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.3.vsix
+code --install-extension cli-agent-sessions-0.5.4.vsix
 ```
 
 ### 快速开始
@@ -751,6 +789,9 @@ code --install-extension cli-agent-sessions-0.5.3.vsix
 | `cliAgents.trae.binaryPath` | `traex` | TRAE CLI 命令或绝对可执行文件路径 |
 | `cliAgents.trae.dataDir` | `""` | 覆盖 TRAE 数据目录（默认 `~/.trae/cli`） |
 | `cliAgents.trae.extraArgs` | `[]` | 恢复/启动 TRAE 时追加参数 |
+| `cliAgents.minimax.binaryPath` | `mcode` | MiniMax Code CLI 命令或绝对可执行文件路径 |
+| `cliAgents.minimax.dataDir` | `""` | 覆盖 MiniMax Code 数据目录（默认 `~/.minimax`） |
+| `cliAgents.minimax.extraArgs` | `[]` | 恢复/启动 MiniMax Code 时追加参数 |
 | `cliAgents.maxSessionsPerProject` | `50` | 每个项目展示的会话数；搜索始终覆盖全部 |
 | `cliAgents.workspace.autoExpand` | `true` | 当前工作区的历史项目置顶并自动展开 |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
@@ -779,7 +820,8 @@ code --install-extension cli-agent-sessions-0.5.3.vsix
 - 读取 Codex `state_*.sqlite` 依赖扩展宿主暴露 `node:sqlite`；不可用时回退到 rollout JSONL 扫描
 - 删除 Codex 会话时若数据库被占用，`threads` 行可能残留；rollout 文件仍会被删除
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
-- Antigravity、Copilot、Kimi Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- Antigravity、Copilot、Kimi Code、MiniMax Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- MiniMax Code 的本地会话格式没有官方文档；适配器面向当前 v2 SQLite 索引与 `messages.jsonl` 布局，格式变化时可能需要更新
 - TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
 - 手动移动 Claude 项目目录并重命名编码目录后，扩展会优先使用实际存在的路径，刷新即可识别新位置；但路径含连字符时，编码目录名的解码仍有歧义，所有候选路径都不存在时会提示选择工作目录
 - 会话目录转移与项目 ZIP 归档目前仅支持 Claude Code。Codex 及其他 Agent 的存储/索引模型不同，无法通过这种方式迁移或恢复
@@ -807,7 +849,7 @@ src/
   extension.ts             激活、树视图、文件监听、配置变更
   commands.ts              命令处理与参数归一化
   core/                    适配器契约、服务、项目聚合、i18n、跨窗口交接、转移与归档、通用工具
-  agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi 适配器
+  agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi、MiniMax 适配器
   views/sessionsTree.ts    侧边栏树
   ui/                      终端执行、动作、选择器、转录 Webview
   selftest.ts              无界面适配器测试

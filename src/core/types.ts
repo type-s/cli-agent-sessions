@@ -9,7 +9,8 @@ export type AgentId =
   | 'openclaude'
   | 'qoder'
   | 'kimi'
-  | 'trae';
+  | 'trae'
+  | 'minimax';
 
 export type TitleSource = 'custom' | 'ai' | 'summary' | 'history' | 'prompt' | 'id';
 

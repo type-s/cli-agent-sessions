@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.4
+
+- 新增 **MiniMax Code CLI**（`mcode`）适配器
+- 读取 `~/.minimax/v2/sqlite/runtime-state.sqlite` 的 `local_runtime_sessions` 索引，`node:sqlite` 不可用时回退扫描 `~/.minimax/v2/sessions/**/messages.jsonl`
+- 支持数据库标题、工作区路径（`workspace_dir` → `project_workspace_dir`）与首条用户提示标题，过滤隐藏、任务/子代理、`peek`、`cron`、`channel` 会话
+- 解析用户、助手文本、思考、`toolCall`、`toolResult` 与 `compactionSummary`，并处理 `genuineUserQueryText` / `canonicalTextRange` 与注入的 `<system-reminder>` 包装
+- 支持 `mcode --session <会话ID>` 恢复、`mcode [提示词]` 新建会话与删除会话；支持 `MINIMAX_DATA_DIR` / `MAVIS_DATA_DIR` 及 `cliAgents.minimax.*` 设置
+- README、中英文文案与 MiniMax 自检用例同步更新
+
 ## 0.5.3
 
 - 识别 Claude Code 的 `continued-in` 续接关联，将同一项目目录内被续接拆分的会话合并为最新的单条记录

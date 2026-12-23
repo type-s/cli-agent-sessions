@@ -15,6 +15,7 @@ import { kimiAdapter } from './agents/kimi';
 import { openclaudeAdapter } from './agents/openclaude';
 import { qoderAdapter } from './agents/qoder';
 import { traeAdapter } from './agents/trae';
+import { minimaxAdapter } from './agents/minimax';
 import { groupSessionsByProject } from './core/grouping';
 import {
   claimResumeHandoff,
@@ -2243,6 +2244,383 @@ async function testOtherAgentContinuations(): Promise<void> {
   }
 }
 
+async function testMinimax(): Promise<void> {
+  console.log('• MiniMax Code 适配器');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clisemini'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'app');
+    fs.mkdirSync(project, { recursive: true });
+    const options: AgentOptions = {
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'mcode',
+      extraArgs: ['--selftest-flag'],
+      maxSessionsPerProject: 50,
+    };
+    const v2 = path.join(home, '.minimax', 'v2');
+    const sessionsRoot = path.join(v2, 'sessions');
+    const dbPath = path.join(v2, 'sqlite', 'runtime-state.sqlite');
+    const idOne = 'mvs_selftest_session_one';
+    const idTwo = 'mvs_selftest_session_two';
+    const encodeDir = (id: string, stamp: string): string =>
+      `${stamp}-session_${Buffer.from(id, 'utf8').toString('base64url')}`;
+    const createdAtOne = Date.UTC(2026, 11, 13, 12, 0, 0, 0);
+    const createdAtTwo = Date.UTC(2026, 11, 12, 3, 4, 5, 6);
+    const dirOne = path.join(
+      sessionsRoot,
+      '2026',
+      '12',
+      '13',
+      encodeDir(idOne, '12-00-00-000')
+    );
+    const dirTwo = path.join(
+      sessionsRoot,
+      '2026',
+      '12',
+      '12',
+      encodeDir(idTwo, '03-04-05-006')
+    );
+    fs.mkdirSync(dirOne, { recursive: true });
+    fs.mkdirSync(dirTwo, { recursive: true });
+
+    const wrapped = '<system-reminder>内部提示</system-reminder>\n修复 MiniMax 会话';
+    const wrappedStart = wrapped.indexOf('修复');
+    const baseTime = createdAtOne + 1000;
+    writeJsonl(path.join(dirOne, 'messages.jsonl'), [
+      {
+        message_id: 'msg-u1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: wrapped }],
+          timestamp: baseTime,
+          canonicalTextRange: {
+            startOffset: wrappedStart,
+            endOffset: wrapped.length,
+          },
+        },
+      },
+      {
+        message_id: 'msg-u2',
+        turn_id: 'turn-2',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'text', text: '<system-reminder>x</system-reminder>' },
+          ],
+          genuineUserQueryText: '第二个问题',
+          timestamp: baseTime + 1000,
+        },
+      },
+      {
+        message_id: 'msg-u3',
+        turn_id: 'turn-3',
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: '后台任务提示' }],
+          hostMetadata: { backgroundTaskOrigin: 'cron' },
+          timestamp: baseTime + 1500,
+        },
+      },
+      {
+        message_id: 'msg-a1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: '先检查一下' },
+            { type: 'text', text: '好的，开始修复' },
+            {
+              type: 'toolCall',
+              id: 'c1',
+              name: 'read_file',
+              arguments: '{"path":"src/main.ts"}',
+            },
+          ],
+          timestamp: baseTime + 2000,
+        },
+      },
+      {
+        message_id: 'msg-t1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'toolResult',
+          toolCallId: 'c1',
+          toolName: 'read_file',
+          content: [{ type: 'text', text: 'console.log("hi")' }],
+          timestamp: baseTime + 3000,
+        },
+      },
+      {
+        message_id: 'msg-c1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'compactionSummary',
+          summary: 'Earlier work',
+          tokensBefore: 1000,
+          timestamp: baseTime + 4000,
+        },
+      },
+    ]);
+    fs.writeFileSync(
+      path.join(dirOne, 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        sessionId: idOne,
+        createdAtMs: createdAtOne,
+        updatedAtMs: baseTime + 4000,
+      }),
+      'utf8'
+    );
+    writeJsonl(path.join(dirTwo, 'messages.jsonl'), [
+      {
+        message_id: 'msg2-u1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'user',
+          content: '第二条会话提示',
+          timestamp: createdAtTwo + 1000,
+        },
+      },
+      {
+        message_id: 'msg2-a1',
+        turn_id: 'turn-1',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: '收到' }],
+          timestamp: createdAtTwo + 2000,
+        },
+      },
+    ]);
+    fs.writeFileSync(
+      path.join(dirTwo, 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        sessionId: idTwo,
+        createdAtMs: createdAtTwo,
+        updatedAtMs: createdAtTwo + 2000,
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(home, '.minimax', 'config.yaml'),
+      'defaultModel: test\n',
+      'utf8'
+    );
+
+    const configs = await minimaxAdapter.listConfigFiles(options);
+    assert(
+      configs.find((file) => file.label === 'config.yaml')?.exists === true,
+      'MiniMax config.yaml 存在'
+    );
+
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+
+    let sessionOne: SessionInfo | undefined;
+    if (DatabaseSync) {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      const db = new DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE local_runtime_sessions (
+          session_id TEXT PRIMARY KEY,
+          title TEXT,
+          workspace_dir TEXT,
+          project_workspace_dir TEXT,
+          created_at_ms INTEGER,
+          updated_at_ms INTEGER,
+          archived INTEGER DEFAULT 0,
+          visibility TEXT DEFAULT 'visible',
+          session_kind TEXT DEFAULT 'conversation',
+          purpose TEXT,
+          agent_name TEXT,
+          parent_session_id TEXT,
+          extra_data_json TEXT,
+          history_relative_dir TEXT,
+          columnar_version INTEGER DEFAULT 3,
+          record_json TEXT
+        )
+      `);
+      const insert = db.prepare(`
+        INSERT INTO local_runtime_sessions (
+          session_id, title, workspace_dir, project_workspace_dir,
+          created_at_ms, updated_at_ms, archived, visibility, session_kind,
+          purpose, agent_name, parent_session_id, history_relative_dir,
+          columnar_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      insert.run(
+        idOne,
+        'MiniMax 数据库标题',
+        project,
+        '',
+        createdAtOne,
+        baseTime + 4000,
+        0,
+        'visible',
+        'conversation',
+        '',
+        'mavis',
+        '',
+        `2026/12/13/${encodeDir(idOne, '12-00-00-000')}`,
+        3
+      );
+      insert.run(
+        idTwo,
+        '',
+        '',
+        project,
+        createdAtTwo,
+        createdAtTwo + 2000,
+        0,
+        'visible',
+        'conversation',
+        '',
+        'mavis',
+        '',
+        '',
+        3
+      );
+      insert.run(
+        'mvs_selftest_hidden',
+        '隐藏会话',
+        project,
+        '',
+        createdAtOne,
+        baseTime,
+        0,
+        'hidden',
+        'conversation',
+        '',
+        'mavis',
+        '',
+        `2026/12/13/${encodeDir(idOne, '12-00-00-000')}`,
+        3
+      );
+      insert.run(
+        'mvs_selftest_task',
+        '子代理会话',
+        project,
+        '',
+        createdAtOne,
+        baseTime,
+        0,
+        'visible',
+        'task',
+        'local-task:1',
+        'worker',
+        idOne,
+        `2026/12/13/${encodeDir(idOne, '12-00-00-000')}`,
+        3
+      );
+      db.close();
+
+      const sessions = await minimaxAdapter.listSessions(options);
+      assertEqual(sessions.length, 2, 'MiniMax 过滤隐藏与子代理会话');
+      const byId = new Map(sessions.map((session) => [session.id, session]));
+      sessionOne = byId.get(idOne);
+      const sessionTwo = byId.get(idTwo);
+      assert(sessionOne, 'MiniMax 会话一存在');
+      assert(sessionTwo, 'MiniMax 会话二存在');
+      assertEqual(sessionOne!.title, 'MiniMax 数据库标题', 'MiniMax 数据库标题');
+      assertEqual(sessionOne!.titleSource, 'history', 'MiniMax 数据库标题来源');
+      assertEqual(sessionOne!.projectPath, project, 'MiniMax workspace_dir 项目路径');
+      assertEqual(sessionOne!.promptCount, 2, 'MiniMax 提示词计数');
+      assertEqual(sessionTwo!.title, '第二条会话提示', 'MiniMax 首条用户提示标题');
+      assertEqual(sessionTwo!.titleSource, 'prompt', 'MiniMax 提示标题来源');
+      assertEqual(sessionTwo!.projectPath, project, 'MiniMax project_workspace_dir 回退');
+
+      const transcript = await minimaxAdapter.readTranscript(
+        sessionOne!,
+        options,
+        100
+      );
+      assertEqual(
+        kinds(transcript),
+        ['user', 'user', 'thinking', 'assistant', 'tool', 'tool-result', 'system'],
+        'MiniMax 转录事件'
+      );
+      assertEqual(
+        transcript.events[0].text,
+        '修复 MiniMax 会话',
+        'MiniMax canonicalTextRange 提取'
+      );
+      assertEqual(
+        transcript.events[1].text,
+        '第二个问题',
+        'MiniMax genuineUserQueryText 提取'
+      );
+      assertEqual(
+        transcript.events[4].toolName,
+        'read_file',
+        'MiniMax 工具调用名称'
+      );
+      assert(
+        transcript.events[4].text.includes('"path"'),
+        'MiniMax 工具参数格式化'
+      );
+      assertEqual(
+        minimaxAdapter.resumeCommand(sessionOne!, options),
+        {
+          command: 'mcode',
+          args: ['--session', idOne, '--selftest-flag'],
+        },
+        'MiniMax 恢复命令'
+      );
+      assertEqual(
+        minimaxAdapter.newSessionCommand(options, '新会话'),
+        { command: 'mcode', args: ['--selftest-flag', '新会话'] },
+        'MiniMax 新会话命令'
+      );
+
+      await minimaxAdapter.deleteSession(sessionOne!, options);
+      assert(!fs.existsSync(dirOne), 'MiniMax 删除会话目录');
+      const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+      const remaining = verifyDb
+        .prepare('SELECT COUNT(*) AS n FROM local_runtime_sessions WHERE session_id = ?')
+        .get(idOne) as { n: number };
+      verifyDb.close();
+      assertEqual(Number(remaining.n), 0, 'MiniMax 删除数据库行');
+
+      for (const suffix of ['', '-wal', '-shm']) {
+        fs.rmSync(`${dbPath}${suffix}`, { force: true });
+      }
+      const fallbackSessions = await minimaxAdapter.listSessions(options);
+      assertEqual(fallbackSessions.length, 1, 'MiniMax 无数据库时扫描会话目录');
+      assertEqual(fallbackSessions[0].id, idTwo, 'MiniMax 回退会话 ID');
+      assertEqual(
+        fallbackSessions[0].title,
+        '第二条会话提示',
+        'MiniMax 回退会话标题'
+      );
+    } else {
+      const sessions = await minimaxAdapter.listSessions(options);
+      assertEqual(sessions.length, 2, 'MiniMax 无 node:sqlite 时扫描会话目录');
+      sessionOne = sessions.find((session) => session.id === idOne);
+      assert(sessionOne, 'MiniMax 回退会话一存在');
+      const transcript = await minimaxAdapter.readTranscript(
+        sessionOne!,
+        options,
+        100
+      );
+      assertEqual(
+        kinds(transcript),
+        ['user', 'user', 'thinking', 'assistant', 'tool', 'tool-result', 'system'],
+        'MiniMax 回退转录事件'
+      );
+      await minimaxAdapter.deleteSession(sessionOne!, options);
+      assert(!fs.existsSync(dirOne), 'MiniMax 回退删除会话目录');
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testResumeHandoff(): Promise<void> {
   console.log('• 跨窗口恢复交接');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
@@ -2365,6 +2743,7 @@ async function main(): Promise<void> {
     await testClaudeSessionCwdChanges();
     await testClaudeContinuedSessions();
     await testOtherAgentContinuations();
+    await testMinimax();
     await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);
