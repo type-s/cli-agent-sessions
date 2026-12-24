@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.5
+
+- 新增 **OpenCode CLI** 适配器（默认命令 `opencode`，恢复命令 `opencode --session <会话ID>`）
+- 支持 OpenCode v2 SQLite 存储：`session_v2`、`session_message`、`session_part`，兼容内联 `content` 与外置 part 行
+- 支持 OpenCode v1 SQLite 存储（`session` / `message` / `part`）与旧版 `storage/**` JSON 文件存储
+- 解析用户文本与图片/文件附件、助手文本、思考过程、工具调用与结果（含错误与流式输入）、shell 消息、压缩摘要；默认隐藏 `parent_id` 子代理会话
+- 支持 OpenCode v2 `fork_session_id` 分支标记；无标题会话回退首条用户消息作为标题
+- 支持数据目录解析：`~/.local/share/opencode`、`XDG_DATA_HOME`、`OPENCODE_DB`、`.db` 路径覆盖；配置目录支持 `OPENCODE_CONFIG_DIR` 与 `XDG_CONFIG_HOME`
+- 新增 `cliAgents.opencode.binaryPath`、`cliAgents.opencode.dataDir`、`cliAgents.opencode.extraArgs` 设置及中英文说明
+- Webview 与文件监听已接入 OpenCode SQLite 数据库与旧版 JSON 存储；删除会话时清理对应 SQLite 记录及子代理子会话或旧版 JSON 文件
+- 补充 OpenCode 旧版 JSON、v2 SQLite、v1 SQLite 的自检用例，覆盖转录、分支、删除与恢复命令
+- 支持 OpenCode 会话移动/复制到其他项目：v2/v1 SQLite 更新 `directory`、`path`、`project_id`（子代理会话跟随移动），旧版 JSON 移动会话、消息与 part 文件；复制生成新的 `ses_*` 会话及新的 `msg_*` / `prt_*` ID
+- 目标项目 ID 优先复用已有 `project` / `project_directory` / 会话记录，否则 v2 按 `sha1("directory:" + path)` 计算，v1 读取 `.git/opencode` 或根提交 SHA
+- 命令面板与右键菜单的移动/复制支持 OpenCode；导出/导入项目归档仍保持 Claude Code 专用，并新增 OpenCode 迁移自检用例
+
 ## 0.5.4
 
 - 新增 **MiniMax Code CLI**（`mcode`）适配器

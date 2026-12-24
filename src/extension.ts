@@ -105,7 +105,7 @@ export function activate(context: vscode.ExtensionContext): void {
     disposeWatchers();
 
     const watchData = (agentId: 'claude' | 'codex' | 'antigravity' | 'copilot' |
-      'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax', patterns: string[]): void => {
+      'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax' | 'opencode', patterns: string[]): void => {
       const opts = service.optionsFor(agentId);
       const dir = service.adapterFor(agentId).dataDir(opts);
       for (const pattern of patterns) watch(dir, pattern);
@@ -125,6 +125,7 @@ export function activate(context: vscode.ExtensionContext): void {
       'sessions/**',
       'sqlite/**',
     ]);
+    watchData('opencode', ['opencode.db*', 'storage/**/*.json']);
 
     for (const agentId of ['claude', 'openclaude', 'qoder'] as const) {
       const opts = service.optionsFor(agentId);

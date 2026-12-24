@@ -2,7 +2,7 @@
 
 **Session manager for the CLI agents you already use**
 
-Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code, MiniMax Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
+Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
 
 **English** · [简体中文](#简体中文)
 
@@ -41,7 +41,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
 - **Search everything** — fuzzy search across titles, project paths and session IDs; resume, view, or open the folder directly from a result.
-- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, Qoder, Kimi Code, MiniMax Code and TRAE; only agents with a local config/data directory are shown.
+- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE; only agents with a local config/data directory are shown.
 - **Mixed history in one tree** — each agent gets its own branch, but search, transcript viewing, project opening and resume work the same way across all of them.
 - **Local and private** — no HTTP server, no telemetry, no network requests.
 - **Always fresh** — file watchers refresh the tree when sessions change.
@@ -69,10 +69,10 @@ Sessions record their own project directory. If that directory has been moved or
 
 ### Move sessions and import/export
 
-Directory transfer and project archives currently apply to **Claude Code**, whose transcripts are self-contained JSONL files. Codex and the other agents use different storage/index models, so they are intentionally excluded from these operations.
+Session move/copy currently supports **Claude Code** and **OpenCode**. Project ZIP export/import remains **Claude Code** only, because Codex and the other agents use different storage/index models.
 
-- **Move Session to Another Project** — moves the transcript, its subagent files and matching `history.jsonl` entries, and rewrites every recorded `cwd` to the target folder. The source is removed when possible; if it cannot be removed, the target copy is kept and a warning is shown.
-- **Copy Session to Another Project** — creates a new session ID, leaves the original untouched, and rewrites `cwd` and `sessionId` in the copied transcript and subagent files.
+- **Move Session to Another Project** — for Claude Code, moves the transcript, its subagent files and matching `history.jsonl` entries, rewriting every recorded `cwd` to the target folder. For OpenCode, updates the session directory, project ID and project-relative path in SQLite (v2 `session_v2` or v1 `session`) or moves the legacy JSON session file; OpenCode subagent sessions are moved with their parent session.
+- **Copy Session to Another Project** — Claude Code creates a new session ID and rewrites `cwd` and `sessionId` in the copied transcript and subagent files. OpenCode creates a new `ses_*` session with fresh message/part IDs and updates its directory/project metadata, leaving the source untouched.
 - **Export Project History** — writes a ZIP containing `manifest.json`, all transcripts, subagent files and the matching history index. Pick a project from its context menu or run the command from the Command Palette.
 - **Import Project History** — reads such a ZIP, asks for a local target project folder, and rewrites `cwd`, `sessionId` and history index entries to the local path. Choose whether conflicting session IDs get new IDs or are skipped.
 - The target project folder is created after confirmation if it does not exist.
@@ -87,6 +87,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <id>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<id>` |
 | OpenClaude CLI | Community | `~/.openclaude/projects` | `openclaude --resume <id>` |
+| OpenCode | OpenCode | `~/.local/share/opencode/opencode.db` or `storage/` | `opencode --session <id>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <id>` |
 | Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <id>` |
 | MiniMax Code CLI | MiniMax | `~/.minimax/v2/sessions` | `mcode --session <id>` |
@@ -103,6 +104,7 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | **Resume in terminal** | Opens a terminal in the session's own working directory and runs that agent's native resume command. If the project is not part of the current window, it first opens the project in a new window and resumes there. By default the terminal opens as a tab in the active editor group; it can be switched to a right-side split or the bottom panel. Shell Integration is preferred; a quoted text fallback is used when unavailable. | Hover a session and click **▶**, or use the context menu. |
 | **Cross-window resume** | Resuming a session whose project is not open in the current window opens that folder in a new window and resumes the conversation there automatically. | Click **▶**; disable with setting `cliAgents.session.openProjectInNewWindow`. |
 | **Merged continuations** | Claude Code may continue one conversation in a new session file and mark the old file with `continued-in`. Codex/TRAE can fork a copied session with `session_meta.forked_from_id`, and TRAE may split a resumed session across `rollout-*-<session-id>_<turn-id>.jsonl` segments. Linked chains merge into the latest entry, labeled `Merged N segments`; resume uses the latest ID. Explicit Kimi/Copilot forks remain separate and are labeled `Fork`. | Automatic; the tree tooltip and transcript header list the older session IDs or fork source. |
+| **OpenCode storage** | Reads OpenCode v2 SQLite (`session_v2` / `session_message` / `session_part`), v1 SQLite (`session` / `message` / `part`) and the legacy `storage/**/*.json` file store. Renders user text and files, assistant text, reasoning, tool calls/results (including errors), shell messages and compaction summaries; subagent child sessions are hidden and v2 forks are labeled `Fork`. | Automatic. |
 | **Auto-close on exit** | Closes the agent terminal when the CLI process exits, so the editor area stays tidy after `/exit` or Ctrl+C. | Setting `cliAgents.terminal.closeOnAgentExit` (on by default). |
 | **Terminal placement** | Default: active editor group (no automatic split). Alternatives: right-side editor split or bottom integrated terminal panel. | Setting `cliAgents.terminal.openLocation`. |
 | **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
@@ -110,23 +112,23 @@ Directory transfer and project archives currently apply to **Claude Code**, whos
 | **Project navigation** | Opens the recorded project in the current window or a new one, reveals it in the OS file manager, or copies its path. | Project context menu or hover actions. |
 | **Config and data shortcuts** | Lists each agent's user-level and project-level config files and opens the agent's data directory. Missing files are shown as “not created” instead of failing. | Agent/project context menu. |
 | **Safe deletion** | Confirms before deleting, then removes the transcript plus the agent-specific subagent/index data when possible. | Session context menu → Delete. |
-| **Move, copy and archive** | Relocates or clones a Claude Code session, or exports/imports a whole Claude Code project history as a ZIP. | Session/project context menu or Command Palette. |
+| **Move, copy and archive** | Relocates or clones a Claude Code or OpenCode session, or exports/imports a whole Claude Code project history as a ZIP. | Session/project context menu or Command Palette. |
 | **Localized and local-first** | English and Simplified Chinese follow VS Code's display language. No HTTP server, telemetry or network requests. File watchers keep the tree fresh. | Automatic. |
 
 ### Agent support matrix
 
-| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Move / copy session | ✓ | — | — | — | — | — | — | — | — |
-| ZIP export / import | ✓ | — | — | — | — | — | — | — | — |
-| SQLite thread index | — | ✓ | — | — | — | — | — | ✓ | — |
+| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Move / copy session | ✓ | — | — | — | — | ✓ | — | — | — | — |
+| ZIP export / import | ✓ | — | — | — | — | — | — | — | — | — |
+| SQLite storage/index | — | ✓ | — | — | — | ✓ | — | — | ✓ | — |
 
 ### Agent-by-agent guide
 
@@ -200,6 +202,23 @@ A community, Claude Code-compatible CLI with its own `~/.openclaude` namespace. 
 - **Config:** `~/.openclaude/settings.json`, `settings.local.json`; project `.openclaude/settings.json`, `.openclaude/settings.local.json`, `.mcp.json`
 - **Environment:** `OPENCLAUDE_CONFIG_DIR` is honored; `cliAgents.openclaude.projectsDir` can point at a custom projects folder.
 
+#### OpenCode CLI
+
+OpenCode is an open-source terminal coding agent that stores sessions in a local SQLite database and, in older releases, in JSON files under `storage/`. The adapter supports both current v2 tables (`session_v2`, `session_message`, `session_part`), v1 tables (`session`, `message`, `part`) and the legacy JSON file store.
+
+- **Good for:** OpenCode users who want their session history in the same sidebar, transcript viewer and resume flow as the other agents.
+- **History:** `~/.local/share/opencode/opencode.db` (or `$XDG_DATA_HOME/opencode/opencode.db`); legacy `~/.local/share/opencode/storage/session|message|part/**/*.json`
+- **Database override:** `$OPENCODE_DB` or the `cliAgents.opencode.dataDir` setting (a path ending in `.db` is treated as the database file)
+- **Titles:** session title → first user message → short session ID
+- **Project path:** session `directory` (or `path` when `directory` is empty)
+- **Transcript:** user text and file/image attachments, assistant text, reasoning, tool calls and results (including error states), shell messages, and compaction summaries; subagent sessions with `parent_id` are hidden
+- **Forks:** v2 `fork_session_id` is shown as `Fork` / `Forked from`; older v1 forks do not store a parent pointer and appear as independent sessions
+- **Move / copy:** updates `directory`, `path` (`''` at project root) and `project_id` in v2/v1 SQLite (or moves the legacy JSON session file), moving subagent sessions with the root. Copy creates a new `ses_*` session and fresh `msg_*` / `prt_*` IDs. The target project ID is reused from `project` / `project_directory` / existing sessions when known; otherwise v2 uses `sha1("directory:" + path)` and v1 uses `.git/opencode` or the root commit SHA.
+- **Resume:** `opencode --session <session-id>`
+- **New session:** `opencode`, with `--prompt <text>` when an initial prompt is provided
+- **Config:** `~/.config/opencode/opencode.json`, `opencode.jsonc`, `tui.json`; project `opencode.json`, `opencode.jsonc`
+- **Environment:** `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `OPENCODE_DB` and `OPENCODE_CONFIG_DIR` are honored. OpenCode uses XDG-style paths on Windows too (`~/.local/share/opencode`, `~/.config/opencode`).
+
 #### Qoder CLI (Alibaba)
 
 Alibaba's Qoder coding CLI. Its CLI transcripts follow the Claude Code JSONL schema, which gives Qoder the same searchable tree and transcript experience as Claude Code. The adapter also recognizes the China edition's data directory.
@@ -271,7 +290,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.4.vsix
+code --install-extension cli-agent-sessions-0.5.5.vsix
 ```
 
 **From source**
@@ -279,7 +298,7 @@ code --install-extension cli-agent-sessions-0.5.4.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.4.vsix
+code --install-extension cli-agent-sessions-0.5.5.vsix
 ```
 
 ### Quick start
@@ -370,6 +389,9 @@ Example keybinding:
 | `cliAgents.minimax.binaryPath` | `mcode` | MiniMax Code CLI command or absolute executable path |
 | `cliAgents.minimax.dataDir` | `""` | Override the MiniMax Code data directory (default `~/.minimax`) |
 | `cliAgents.minimax.extraArgs` | `[]` | Extra args when resuming/starting MiniMax Code |
+| `cliAgents.opencode.binaryPath` | `opencode` | OpenCode CLI command or absolute executable path |
+| `cliAgents.opencode.dataDir` | `""` | Override the OpenCode data directory (default `~/.local/share/opencode`; a `.db` path is treated as the database file) |
+| `cliAgents.opencode.extraArgs` | `[]` | Extra args when resuming/starting OpenCode |
 | `cliAgents.maxSessionsPerProject` | `50` | Sessions shown per project; search always covers everything |
 | `cliAgents.workspace.autoExpand` | `true` | Pin and auto-expand the current workspace's session history |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
@@ -385,7 +407,7 @@ Example keybinding:
 - Codex `auth.json` is never read. Claude credential files and other agents' credential stores are not touched.
 - Config files are opened only when you explicitly ask for them.
 - The transcript Webview disables raw HTML and replaces images with placeholders; a strict CSP blocks external resources.
-- Deleting a session requires explicit confirmation by default. Claude deletion removes the transcript, subagent transcripts, and the `history.jsonl` index entry; Codex deletion removes the rollout and best-effort removes the `threads` row.
+- Deleting a session requires explicit confirmation by default. Claude deletion removes the transcript, subagent transcripts, and the `history.jsonl` index entry; Codex deletion removes the rollout and best-effort removes the `threads` row; OpenCode deletion removes the SQLite session/message/part rows (including subagent children) or the legacy JSON files.
 - Export archives are written only to the location you choose. They contain complete transcripts and tool output, so treat them as sensitive files.
 - Imported archives are validated (format, size, path traversal, decompressed size) before anything is written.
 - Cross-window resume writes a short-lived request to the extension's global storage; it is atomically consumed once and removed.
@@ -396,13 +418,14 @@ Example keybinding:
 - The UI is localized for English and Simplified Chinese. Other display languages fall back to English.
 - Agents whose config/data directory does not exist are intentionally hidden. If a CLI stores data in a non-default location, set its data-directory setting.
 - Reading Codex's `state_*.sqlite` requires the extension host runtime to expose `node:sqlite`; otherwise the extension falls back to rollout JSONL scanning.
+- Reading OpenCode's SQLite store also requires `node:sqlite`; when it is unavailable, only the legacy JSON `storage/` data can be listed. OpenCode v1 forks do not record a parent session ID, so they cannot be linked automatically.
 - If Codex holds the database lock during deletion, the `threads` row may remain; the rollout file is still removed.
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
-- Antigravity, Copilot, Kimi Code, MiniMax Code and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- Antigravity, Copilot, Kimi Code, OpenCode and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
 - MiniMax Code's local session format is not officially documented; the adapter targets the current v2 SQLite catalog and `messages.jsonl` layout and may need updates if that layout changes.
 - TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
 - After you move a Claude project folder and rename its encoded project directory manually, the extension prefers whichever recorded path actually exists, so a normal refresh picks up the new location. If the path contains hyphens, decoding from the directory name is still ambiguous; the extension asks for a working directory before resuming when no recorded path exists.
-- Session directory transfer and project ZIP archives support Claude Code only. Codex and the other agents have different storage/index models, so they cannot be relocated or restored this way.
+- Move/copy session between projects supports Claude Code and OpenCode only. Project ZIP export/import supports Claude Code only. Codex, MiniMax and the other agents use different storage/index models, so they cannot be relocated or restored this way yet.
 - Transfer and import rewrite transcripts and `history.jsonl`, but not the legacy `~/.claude.json` project history cache. Claude Code may keep showing the old project there until it refreshes its own state.
 - A single project archive is limited to 512 MB (compressed and uncompressed) to keep memory use bounded.
 - Scheduled runs and config editing are not included in this extension.
@@ -427,7 +450,7 @@ src/
   extension.ts             activation, tree view, watchers, settings
   commands.ts              command handlers and argument coercion
   core/                    adapters contract, service, grouping, i18n, cross-window handoff, transfer/archive, utilities
-  agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot, Kimi and MiniMax adapters
+  agents/                  Claude-family, Codex/TRAE, Antigravity, Copilot, Kimi, MiniMax and OpenCode adapters
   views/sessionsTree.ts    sidebar tree
   ui/                      terminal, actions, pickers, transcript Webview
   selftest.ts              headless adapter tests
@@ -463,7 +486,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
 - **全文搜索**：按标题、项目路径、会话 ID 搜索；结果中可直接恢复、查看或打开目录
-- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、OpenClaude、Qoder、Kimi Code、MiniMax Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
+- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、OpenClaude、OpenCode、Qoder、Kimi Code、MiniMax Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
 - **统一混合视图**：不同 Agent 各自成组，搜索、查看转录、打开目录和恢复会话的操作方式一致
 - **本地隐私**：无 HTTP 服务、无遥测、无网络请求
 - **自动刷新**：监听会话文件变化，树视图自动更新
@@ -491,10 +514,10 @@ Antigravity CLI                          已安装 · 2 个会话
 
 ### 会话目录转移与导入导出
 
-目录转移和项目归档目前面向 **Claude Code**：它的转录是自包含的 JSONL 文件。Codex 及其他 Agent 使用不同的存储/索引模型，因此不提供这两类操作。
+会话移动/复制目前支持 **Claude Code** 和 **OpenCode**。项目 ZIP 导入导出仍仅支持 **Claude Code**，因为 Codex 及其他 Agent 使用不同的存储/索引模型。
 
-- **移动会话到其他项目**：迁移转录、子代理文件和对应的 `history.jsonl` 条目，并把对话中记录的 `cwd` 改写为目标目录。源文件会尽量删除；若删除失败则保留目标副本并给出警告
-- **复制会话到其他项目**：生成新的会话 ID，保留原会话，同时改写副本及其子代理文件中的 `cwd` 与 `sessionId`
+- **移动会话到其他项目**：Claude Code 会迁移转录、子代理文件和对应的 `history.jsonl` 条目，并把对话中记录的 `cwd` 改写为目标目录；OpenCode 会更新 SQLite（v2 `session_v2` 或 v1 `session`）中的会话目录、项目 ID 与相对路径，或移动旧版 JSON 会话文件，并一并移动子代理会话
+- **复制会话到其他项目**：Claude Code 生成新的会话 ID，保留原会话，同时改写副本及其子代理文件中的 `cwd` 与 `sessionId`；OpenCode 生成新的 `ses_*` 会话及新的 message/part ID，更新目录与项目信息，原会话保持不变
 - **导出项目历史**：从项目右键菜单或命令面板执行，生成包含 `manifest.json`、全部转录、子代理文件和相应历史索引的 ZIP
 - **导入项目历史**：选择 ZIP 与本机目标项目目录，自动改写 `cwd`、`sessionId` 和历史索引条目；冲突时可生成新 ID 或跳过
 - 目标项目目录不存在时，确认后会自动创建
@@ -509,6 +532,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <会话ID>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<会话ID>` |
 | OpenClaude CLI | 社区 | `~/.openclaude/projects` | `openclaude --resume <会话ID>` |
+| OpenCode | OpenCode | `~/.local/share/opencode/opencode.db` 或 `storage/` | `opencode --session <会话ID>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <会话ID>` |
 | Kimi Code CLI | Moonshot AI | `~/.kimi-code/sessions` | `kimi --session <会话ID>` |
 | MiniMax Code CLI | MiniMax | `~/.minimax/v2/sessions` | `mcode --session <会话ID>` |
@@ -525,6 +549,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | **终端恢复** | 在会话自己的项目目录创建终端，执行该 Agent 的原生恢复命令。如果项目不在当前窗口，会先在新窗口打开项目并在那里恢复。默认在当前编辑器组中以新标签页打开；也可切换为右侧分栏或底部终端面板；优先 Shell Integration，不可用时退回带引号转义的文本命令。 | 悬停会话点击 **▶**，或右键「在终端恢复会话」。 |
 | **跨窗口恢复** | 会话项目不在当前窗口时，自动在新窗口打开该项目并继续恢复会话。 | 点击 **▶**；可通过 `cliAgents.session.openProjectInNewWindow` 关闭。 |
 | **续接会话合并** | Claude Code 可能把同一对话续接到新的会话文件并写入 `continued-in`；Codex/TRAE 可能通过 `session_meta.forked_from_id` 生成复制式分支，TRAE 恢复会话还可能拆成 `rollout-*-<会话ID>_<轮次ID>.jsonl` 分段。关联链会合并为最新一条记录，标记「已合并 N 段」，恢复使用最新 ID；Kimi/Copilot 的显式 fork 保持独立并标记「分支」。 | 自动识别；会话树提示和转录页会列出被合并的旧会话 ID 或分支来源。 |
+| **OpenCode 存储** | 读取 OpenCode v2 SQLite（`session_v2` / `session_message` / `session_part`）、v1 SQLite（`session` / `message` / `part`）以及旧版 `storage/**/*.json` 文件存储。展示用户文本与附件、助手文本、思考过程、工具调用与结果（含错误）、shell 消息和压缩摘要；默认隐藏 `parent_id` 子代理会话，v2 fork 会标记「分支」。 | 自动生效。 |
 | **退出自动关闭** | Agent 进程退出后自动关闭对应终端，`/exit` 或 Ctrl+C 后不留下空终端。 | 设置 `cliAgents.terminal.closeOnAgentExit`（默认开启）。 |
 | **终端位置** | 默认当前编辑器组（不自动分栏）；可选右侧编辑器分栏或底部集成终端面板。 | 设置 `cliAgents.terminal.openLocation`。 |
 | **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
@@ -532,23 +557,23 @@ Antigravity CLI                          已安装 · 2 个会话
 | **项目导航** | 在当前窗口或新窗口打开会话记录的项目，在系统文件管理器中显示，或复制项目路径。 | 项目右键菜单或悬停操作。 |
 | **配置与数据入口** | 列出各 Agent 的用户级/项目级配置文件，打开数据目录；未创建的文件显示为「未创建」而不是报错。 | Agent/项目右键菜单。 |
 | **安全删除** | 删除前确认，随后删除转录及该 Agent 对应的子代理/索引数据（能清理时）。 | 会话右键菜单 → 删除。 |
-| **移动、复制与归档** | 移动/复制 Claude Code 会话，或将整个 Claude Code 项目历史导出为 ZIP 并在另一台机器导入。 | 会话/项目右键菜单或命令面板。 |
+| **移动、复制与归档** | 移动/复制 Claude Code 或 OpenCode 会话，或将整个 Claude Code 项目历史导出为 ZIP 并在另一台机器导入。 | 会话/项目右键菜单或命令面板。 |
 | **本地化与隐私** | English / 简体中文自动跟随 VS Code；无 HTTP 服务、无遥测、无网络请求；文件监听自动刷新。 | 自动生效。 |
 
 ### Agent 能力矩阵
 
-| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 移动 / 复制会话 | ✓ | — | — | — | — | — | — | — | — |
-| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — | — |
-| SQLite 线程索引 | — | ✓ | — | — | — | — | — | ✓ | — |
+| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 移动 / 复制会话 | ✓ | — | — | — | — | ✓ | — | — | — | — |
+| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — | — | — |
+| SQLite 存储/索引 | — | ✓ | — | — | — | ✓ | — | — | ✓ | — |
 
 ### 各 Agent 详细介绍
 
@@ -622,6 +647,23 @@ GitHub 的终端 Copilot。新版会话是 `session-state` 下的追加式 JSONL
 - **配置：** `~/.openclaude/settings.json`、`settings.local.json`；项目 `.openclaude/settings.json`、`.openclaude/settings.local.json`、`.mcp.json`
 - **环境变量：** 支持 `OPENCLAUDE_CONFIG_DIR`；也可用 `cliAgents.openclaude.projectsDir` 指向自定义目录。
 
+#### OpenCode CLI
+
+OpenCode 是一个开源终端编码 Agent，当前版本把会话保存在本地 SQLite 数据库，旧版本使用 `storage/` 下的 JSON 文件。适配器同时兼容 v2 表（`session_v2`、`session_message`、`session_part`）、v1 表（`session`、`message`、`part`）以及旧版 JSON 文件存储。
+
+- **适合：** 希望在同一侧边栏、转录详情和恢复流程中管理 OpenCode 历史的用户。
+- **会话：** `~/.local/share/opencode/opencode.db`（或 `$XDG_DATA_HOME/opencode/opencode.db`）；旧版 `~/.local/share/opencode/storage/session|message|part/**/*.json`
+- **数据库覆盖：** 支持 `$OPENCODE_DB` 或 `cliAgents.opencode.dataDir` 设置（以 `.db` 结尾时按数据库文件处理）
+- **标题：** 会话标题 → 首条用户消息 → 会话 ID 前缀
+- **项目路径：** 会话的 `directory`（为空时回退 `path`）
+- **转录：** 用户文本与文件/图片附件、助手文本、思考过程、工具调用与结果（含错误状态）、shell 消息和压缩摘要；默认隐藏带 `parent_id` 的子代理会话
+- **分支：** v2 的 `fork_session_id` 显示为「分支」/「分支自」；旧版 v1 fork 不保存父会话关联，会作为独立会话展示
+- **移动/复制：** 更新 v2/v1 SQLite 中的 `directory`、`path`（项目根目录为 `''`）与 `project_id`，或移动旧版 JSON 会话文件；子代理会话随根会话一起移动。复制会生成新的 `ses_*` 会话及新的 `msg_*` / `prt_*` ID。目标项目 ID 优先复用 `project` / `project_directory` / 现有会话中的记录；否则 v2 使用 `sha1("directory:" + path)`，v1 使用 `.git/opencode` 或根提交 SHA
+- **恢复：** `opencode --session <会话ID>`
+- **新会话：** `opencode`，填写初始提示词时传入 `--prompt <文本>`
+- **配置：** `~/.config/opencode/opencode.json`、`opencode.jsonc`、`tui.json`；项目 `opencode.json`、`opencode.jsonc`
+- **环境变量：** 支持 `XDG_DATA_HOME`、`XDG_CONFIG_HOME`、`OPENCODE_DB`、`OPENCODE_CONFIG_DIR`。OpenCode 在 Windows 上也使用 XDG 风格路径（`~/.local/share/opencode`、`~/.config/opencode`）。
+
 #### Qoder CLI（Alibaba）
 
 Alibaba 的 Qoder 编码 CLI。其 CLI 转录遵循 Claude Code JSONL 结构，因此可以复用同样的搜索、项目分组和转录体验；适配器同时识别中国版数据目录。
@@ -693,7 +735,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.4.vsix
+code --install-extension cli-agent-sessions-0.5.5.vsix
 ```
 
 **从源码构建**
@@ -701,7 +743,7 @@ code --install-extension cli-agent-sessions-0.5.4.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.4.vsix
+code --install-extension cli-agent-sessions-0.5.5.vsix
 ```
 
 ### 快速开始
@@ -792,6 +834,9 @@ code --install-extension cli-agent-sessions-0.5.4.vsix
 | `cliAgents.minimax.binaryPath` | `mcode` | MiniMax Code CLI 命令或绝对可执行文件路径 |
 | `cliAgents.minimax.dataDir` | `""` | 覆盖 MiniMax Code 数据目录（默认 `~/.minimax`） |
 | `cliAgents.minimax.extraArgs` | `[]` | 恢复/启动 MiniMax Code 时追加参数 |
+| `cliAgents.opencode.binaryPath` | `opencode` | OpenCode CLI 命令或绝对可执行文件路径 |
+| `cliAgents.opencode.dataDir` | `""` | 覆盖 OpenCode 数据目录（默认 `~/.local/share/opencode`；以 `.db` 结尾时按数据库文件处理） |
+| `cliAgents.opencode.extraArgs` | `[]` | 恢复/启动 OpenCode 时追加参数 |
 | `cliAgents.maxSessionsPerProject` | `50` | 每个项目展示的会话数；搜索始终覆盖全部 |
 | `cliAgents.workspace.autoExpand` | `true` | 当前工作区的历史项目置顶并自动展开 |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
@@ -807,7 +852,7 @@ code --install-extension cli-agent-sessions-0.5.4.vsix
 - 永不读取 Codex `auth.json`，不触碰 Claude 及其他 Agent 的凭据文件
 - 仅在你主动操作时打开配置文件
 - 转录 Webview 禁用原始 HTML、图片替换为占位文本，严格 CSP 阻止外部资源
-- 默认删除前需要确认：Claude 会删除转录、子代理转录和 `history.jsonl` 索引；Codex 会删除 rollout，并尽力删除 `threads` 行
+- 默认删除前需要确认：Claude 会删除转录、子代理转录和 `history.jsonl` 索引；Codex 会删除 rollout，并尽力删除 `threads` 行；OpenCode 会删除 SQLite 中的 session/message/part 记录（含子代理子会话）或旧版 JSON 文件
 - 导出归档只会写入你选择的位置；归档包含完整对话和工具输出，请按敏感文件处理
 - 导入归档会在写入前校验格式、大小、路径穿越与解压后体积
 - 跨窗口恢复仅在扩展全局存储中写入短期交接请求，被认领一次后立即删除
@@ -818,13 +863,14 @@ code --install-extension cli-agent-sessions-0.5.4.vsix
 - UI 已支持 English / 简体中文，其他显示语言回退为英文
 - 本机没有配置/数据目录的 Agent 会被隐藏；若 CLI 使用了非默认目录，请设置对应的数据目录项
 - 读取 Codex `state_*.sqlite` 依赖扩展宿主暴露 `node:sqlite`；不可用时回退到 rollout JSONL 扫描
+- 读取 OpenCode SQLite 同样依赖 `node:sqlite`；不可用时只能列出旧版 JSON `storage/` 中的会话。OpenCode v1 的 fork 不记录父会话 ID，无法自动关联
 - 删除 Codex 会话时若数据库被占用，`threads` 行可能残留；rollout 文件仍会被删除
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
-- Antigravity、Copilot、Kimi Code、MiniMax Code、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- Antigravity、Copilot、Kimi Code、OpenCode、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
 - MiniMax Code 的本地会话格式没有官方文档；适配器面向当前 v2 SQLite 索引与 `messages.jsonl` 布局，格式变化时可能需要更新
 - TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
 - 手动移动 Claude 项目目录并重命名编码目录后，扩展会优先使用实际存在的路径，刷新即可识别新位置；但路径含连字符时，编码目录名的解码仍有歧义，所有候选路径都不存在时会提示选择工作目录
-- 会话目录转移与项目 ZIP 归档目前仅支持 Claude Code。Codex 及其他 Agent 的存储/索引模型不同，无法通过这种方式迁移或恢复
+- 会话移动/复制目前仅支持 Claude Code 和 OpenCode；项目 ZIP 导入导出仍仅支持 Claude Code。Codex、MiniMax 及其他 Agent 的存储/索引模型不同，暂不支持通过这种方式迁移或恢复
 - 转移与导入会改写转录和 `history.jsonl`，但不会改写旧版 `~/.claude.json` 中的项目历史缓存；Claude Code 自身刷新状态前可能仍显示旧项目
 - 单个项目归档限制为 512 MB（压缩与解压后），以控制内存占用
 - 定时执行、配置编辑暂未包含
@@ -849,7 +895,7 @@ src/
   extension.ts             激活、树视图、文件监听、配置变更
   commands.ts              命令处理与参数归一化
   core/                    适配器契约、服务、项目聚合、i18n、跨窗口交接、转移与归档、通用工具
-  agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi、MiniMax 适配器
+  agents/                  Claude 系、Codex/TRAE、Antigravity、Copilot、Kimi、MiniMax、OpenCode 适配器
   views/sessionsTree.ts    侧边栏树
   ui/                      终端执行、动作、选择器、转录 Webview
   selftest.ts              无界面适配器测试

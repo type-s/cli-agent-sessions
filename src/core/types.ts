@@ -10,7 +10,8 @@ export type AgentId =
   | 'qoder'
   | 'kimi'
   | 'trae'
-  | 'minimax';
+  | 'minimax'
+  | 'opencode';
 
 export type TitleSource = 'custom' | 'ai' | 'summary' | 'history' | 'prompt' | 'id';
 

@@ -34,6 +34,7 @@ export class AgentService {
       kimi: 'kimi.dataDir',
       trae: 'trae.dataDir',
       minimax: 'minimax.dataDir',
+      opencode: 'opencode.dataDir',
     };
     const defaultBinaries: Record<AgentId, string> = {
       claude: 'claude',
@@ -45,6 +46,7 @@ export class AgentService {
       kimi: 'kimi',
       trae: 'traex',
       minimax: 'mcode',
+      opencode: 'opencode',
     };
     const override = expandHome(
       String(config.get<string>(dataDirKeys[agentId], '') || ''),
