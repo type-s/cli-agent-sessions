@@ -12,6 +12,7 @@ import {
   TransferMode,
   transferClaudeSession,
 } from './core/transfer';
+import { transferOpenCodeSession } from './core/opencodeTransfer';
 import {
   AgentId,
   ConfigFileInfo,
@@ -154,10 +155,18 @@ async function ensureProjectFolder(target: string): Promise<boolean> {
   return true;
 }
 
-function showClaudeTransferOnly(): void {
+function showTransferUnsupported(): void {
   void vscode.window.showInformationMessage(
     t(
-      'Moving, copying and archiving sessions is supported for Claude Code only. Other agents use different storage formats.'
+      'Moving or copying sessions is supported for Claude Code and OpenCode only. Other agents use different storage formats.'
+    )
+  );
+}
+
+function showArchiveUnsupported(): void {
+  void vscode.window.showInformationMessage(
+    t(
+      'Exporting and importing project history is supported for Claude Code only. Other agents use different storage formats.'
     )
   );
 }
@@ -419,18 +428,21 @@ export function registerCommands(
       if (!picked) return;
       session = picked.session;
     }
-    if (session.agent !== 'claude') {
-      showClaudeTransferOnly();
+    if (session.agent !== 'claude' && session.agent !== 'opencode') {
+      showTransferUnsupported();
       return;
     }
-    if (!session.filePath || !isFile(session.filePath)) {
+    if (
+      session.agent === 'claude' &&
+      (!session.filePath || !isFile(session.filePath))
+    ) {
       void vscode.window.showWarningMessage(
         t('This session has no transcript file to transfer.')
       );
       return;
     }
 
-    const targetProject = await pickProjectPath(service, 'claude', {
+    const targetProject = await pickProjectPath(service, session.agent, {
       title:
         mode === 'move'
           ? t('Move Session to Another Project')
@@ -457,11 +469,18 @@ export function registerCommands(
 
     if (mode === 'move') {
       const moveLabel = t('Move');
+      const movePrompt =
+        session.agent === 'opencode'
+          ? t(
+              'Move this session to "{0}"? Its stored project directory will be updated and subagent sessions will be moved with it. This cannot be undone.',
+              targetProject
+            )
+          : t(
+              'Move this session to "{0}"? The transcript, subagent files and history index will be moved, and the working directory recorded in the conversation will be rewritten. This cannot be undone.',
+              targetProject
+            );
       const choice = await vscode.window.showWarningMessage(
-        t(
-          'Move this session to "{0}"? The transcript, subagent files and history index will be moved, and the working directory recorded in the conversation will be rewritten. This cannot be undone.',
-          targetProject
-        ),
+        movePrompt,
         { modal: true },
         moveLabel
       );
@@ -469,9 +488,10 @@ export function registerCommands(
     }
     if (!(await ensureProjectFolder(targetProject))) return;
 
-    const snapshot = await service.getSnapshot('claude');
+    const agentId = session.agent;
+    const snapshot = await service.getSnapshot(agentId);
     const knownSessions = snapshot?.sessions ?? [];
-    const opts = service.optionsFor('claude');
+    const opts = service.optionsFor(agentId);
     const sourceSession = session;
     const result = await vscode.window.withProgress(
       {
@@ -481,16 +501,23 @@ export function registerCommands(
         cancellable: false,
       },
       () =>
-        transferClaudeSession(
-          sourceSession,
-          opts,
-          targetProject,
-          mode,
-          knownSessions
-        )
+        sourceSession.agent === 'opencode'
+          ? transferOpenCodeSession(
+              sourceSession,
+              opts,
+              targetProject,
+              mode
+            )
+          : transferClaudeSession(
+              sourceSession,
+              opts,
+              targetProject,
+              mode,
+              knownSessions
+            )
     );
 
-    service.adapterFor('claude').invalidateCaches();
+    service.adapterFor(agentId).invalidateCaches();
     provider.refresh();
     output.appendLine(
       `[transfer] mode=${mode} session=${sourceSession.id} target=${targetProject} newId=${result.sessionId} files=${result.files} history=${result.historyEntries} sourceRemoved=${result.sourceRemoved}`
@@ -531,7 +558,7 @@ export function registerCommands(
   const exportProjectHistory = async (arg?: unknown): Promise<void> => {
     const agentId = asAgentId(arg);
     if (agentId && agentId !== 'claude') {
-      showClaudeTransferOnly();
+      showArchiveUnsupported();
       return;
     }
     let project = asProject(arg);
@@ -555,7 +582,7 @@ export function registerCommands(
       project = picked;
     }
     if (project.agent !== 'claude') {
-      showClaudeTransferOnly();
+      showArchiveUnsupported();
       return;
     }
     if (!project.path || !isDirectory(project.path)) {

@@ -6,6 +6,7 @@ import { antigravityAdapter } from './antigravity';
 import { kimiAdapter } from './kimi';
 import { minimaxAdapter } from './minimax';
 import { openclaudeAdapter } from './openclaude';
+import { opencodeAdapter } from './opencode';
 import { qoderAdapter } from './qoder';
 import { traeAdapter } from './trae';
 
@@ -19,6 +20,7 @@ export const adapters: AgentAdapter[] = [
   kimiAdapter,
   traeAdapter,
   minimaxAdapter,
+  opencodeAdapter,
 ];
 
 export function getAdapter(id: AgentId): AgentAdapter {
@@ -44,4 +46,5 @@ export {
   openclaudeAdapter,
   qoderAdapter,
   traeAdapter,
+  opencodeAdapter,
 };

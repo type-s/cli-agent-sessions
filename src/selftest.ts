@@ -4,6 +4,7 @@
  *
  * Run: pnpm selftest
  */
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -13,6 +14,7 @@ import { antigravityAdapter } from './agents/antigravity';
 import { copilotAdapter } from './agents/copilot';
 import { kimiAdapter } from './agents/kimi';
 import { openclaudeAdapter } from './agents/openclaude';
+import { opencodeAdapter } from './agents/opencode';
 import { qoderAdapter } from './agents/qoder';
 import { traeAdapter } from './agents/trae';
 import { minimaxAdapter } from './agents/minimax';
@@ -22,6 +24,7 @@ import {
   createResumeHandoff,
   RESUME_HANDOFF_TTL_MS,
 } from './core/handoff';
+import { transferOpenCodeSession } from './core/opencodeTransfer';
 import {
   exportClaudeProject,
   importProjectArchive,
@@ -2621,6 +2624,1368 @@ async function testMinimax(): Promise<void> {
   }
 }
 
+async function testOpenCode(): Promise<void> {
+  console.log('• OpenCode 适配器');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cliopen'));
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'opencode-demo');
+    fs.mkdirSync(project, { recursive: true });
+    const makeOptions = (
+      dataDirOverride?: string,
+      binaryPath = 'opencode',
+      extraArgs: string[] = []
+    ): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath,
+      extraArgs,
+      dataDirOverride,
+      maxSessionsPerProject: 50,
+    });
+    const writeJson = (file: string, value: unknown): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(value), 'utf8');
+    };
+
+    // Legacy JSON file store
+    const legacyData = path.join(home, '.local', 'share', 'opencode');
+    const legacyStorage = path.join(legacyData, 'storage');
+    const legacyId = 'ses_legacy_1';
+    const legacySessionFile = path.join(
+      legacyStorage,
+      'session',
+      'proj_legacy',
+      `${legacyId}.json`
+    );
+    writeJson(legacySessionFile, {
+      id: legacyId,
+      slug: 'legacy',
+      projectID: 'proj_legacy',
+      directory: project,
+      title: 'OpenCode 旧版会话',
+      version: '1.1.0',
+      time: { created: 1767323045000, updated: 1767323090000 },
+    });
+    writeJson(
+      path.join(
+        legacyStorage,
+        'session',
+        'proj_legacy',
+        'ses_legacy_child.json'
+      ),
+      {
+        id: 'ses_legacy_child',
+        projectID: 'proj_legacy',
+        parentID: legacyId,
+        directory: project,
+        title: '子代理会话',
+        time: { created: 1767323045000, updated: 1767323090000 },
+      }
+    );
+    const legacyMessageDir = path.join(
+      legacyStorage,
+      'message',
+      legacyId
+    );
+    writeJson(path.join(legacyMessageDir, 'msg_user.json'), {
+      id: 'msg_user',
+      sessionID: legacyId,
+      role: 'user',
+      time: { created: 1767323045000 },
+    });
+    writeJson(path.join(legacyMessageDir, 'msg_assistant.json'), {
+      id: 'msg_assistant',
+      sessionID: legacyId,
+      role: 'assistant',
+      parentID: 'msg_user',
+      time: { created: 1767323046000, completed: 1767323048000 },
+    });
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_user', '001_text.json'),
+      {
+        id: 'prt_user_text',
+        messageID: 'msg_user',
+        type: 'text',
+        text: 'OpenCode 旧版问题',
+      }
+    );
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_user', '002_file.json'),
+      {
+        id: 'prt_user_file',
+        messageID: 'msg_user',
+        type: 'file',
+        mime: 'image/png',
+        filename: 'photo.png',
+        url: 'data:image/png;base64,AAAA',
+      }
+    );
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_assistant', '001_text.json'),
+      {
+        id: 'prt_assistant_text',
+        messageID: 'msg_assistant',
+        type: 'text',
+        text: 'OpenCode 旧版回答',
+      }
+    );
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_assistant', '002_reason.json'),
+      {
+        id: 'prt_assistant_reason',
+        messageID: 'msg_assistant',
+        type: 'reasoning',
+        text: '旧版思考',
+      }
+    );
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_assistant', '003_tool.json'),
+      {
+        id: 'prt_assistant_tool',
+        messageID: 'msg_assistant',
+        type: 'tool',
+        tool: 'read',
+        callID: 'call_1',
+        state: {
+          status: 'completed',
+          input: { filePath: 'a.ts' },
+          output: 'legacy file contents',
+        },
+      }
+    );
+    writeJson(
+      path.join(legacyStorage, 'part', 'msg_assistant', '004_compact.json'),
+      {
+        id: 'prt_assistant_compact',
+        messageID: 'msg_assistant',
+        type: 'compaction',
+        auto: true,
+      }
+    );
+
+    const legacyOptions = makeOptions(undefined, 'opencode', ['--flag']);
+    let legacySessions = await opencodeAdapter.listSessions(legacyOptions);
+    assertEqual(legacySessions.length, 1, 'OpenCode 旧版扫描到 1 个根会话');
+    const legacySession = legacySessions[0];
+    assertEqual(legacySession.id, legacyId, 'OpenCode 旧版会话 ID');
+    assertEqual(legacySession.title, 'OpenCode 旧版会话', 'OpenCode 旧版标题');
+    assertEqual(legacySession.projectPath, project, 'OpenCode 旧版项目路径');
+    assertEqual(
+      legacySession.filePath,
+      legacySessionFile,
+      'OpenCode 旧版会话文件路径'
+    );
+    const legacyTranscript = await opencodeAdapter.readTranscript(
+      legacySession,
+      legacyOptions,
+      100
+    );
+    assertEqual(
+      kinds(legacyTranscript),
+      ['user', 'assistant', 'thinking', 'tool', 'tool-result', 'system'],
+      'OpenCode 旧版转录事件'
+    );
+    assert(
+      legacyTranscript.events[0].text.includes('OpenCode 旧版问题') &&
+        legacyTranscript.events[0].text.includes('[Image: photo.png]'),
+      'OpenCode 旧版用户附件'
+    );
+    assert(
+      legacyTranscript.events[4].text.includes('legacy file contents'),
+      'OpenCode 旧版工具输出'
+    );
+    const legacyResume = opencodeAdapter.resumeCommand(
+      legacySession,
+      legacyOptions
+    );
+    assertEqual(
+      legacyResume,
+      {
+        command: 'opencode',
+        args: ['--session', legacyId, '--flag'],
+      },
+      'OpenCode resume 命令'
+    );
+    assertEqual(
+      opencodeAdapter.newSessionCommand(legacyOptions, 'hello world'),
+      {
+        command: 'opencode',
+        args: ['--flag', '--prompt', 'hello world'],
+      },
+      'OpenCode 新会话命令'
+    );
+    const legacyDetect = await opencodeAdapter.detect(legacyOptions);
+    assertEqual(legacyDetect.dataExists, true, 'OpenCode 检测到数据目录');
+    writeJson(path.join(home, '.config', 'opencode', 'opencode.json'), {});
+    writeJson(path.join(project, 'opencode.json'), {});
+    const legacyConfigs = await opencodeAdapter.listConfigFiles(
+      legacyOptions,
+      project
+    );
+    assert(
+      legacyConfigs.some(
+        (file) =>
+          file.scope === 'user' &&
+          file.label === 'opencode.json' &&
+          file.exists
+      ),
+      'OpenCode 用户配置存在'
+    );
+    assert(
+      legacyConfigs.some(
+        (file) =>
+          file.scope === 'project' &&
+          file.label === 'opencode.json' &&
+          file.exists
+      ),
+      'OpenCode 项目配置存在'
+    );
+    await opencodeAdapter.deleteSession(legacySession, legacyOptions);
+    assert(!fs.existsSync(legacySessionFile), 'OpenCode 删除旧版会话文件');
+    assert(!fs.existsSync(legacyMessageDir), 'OpenCode 删除旧版消息目录');
+    assert(
+      !fs.existsSync(path.join(legacyStorage, 'part', 'msg_assistant')),
+      'OpenCode 删除旧版 part 目录'
+    );
+    legacySessions = await opencodeAdapter.listSessions(legacyOptions);
+    assertEqual(legacySessions.length, 0, 'OpenCode 旧版删除后无根会话');
+
+    // SQLite storage (v2 and v1); requires node:sqlite in the test runtime
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+    if (!DatabaseSync) {
+      console.log('  （当前 Node 不支持 node:sqlite，跳过 OpenCode SQLite 测试）');
+      return;
+    }
+
+    const v2Data = path.join(root, 'opencode-v2');
+    fs.mkdirSync(v2Data, { recursive: true });
+    const v2DbPath = path.join(v2Data, 'opencode.db');
+    const v2Db = new DatabaseSync(v2DbPath);
+    v2Db.exec(`
+      CREATE TABLE session_v2 (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT,
+        fork_session_id TEXT,
+        directory TEXT,
+        path TEXT,
+        title TEXT,
+        time_created INTEGER,
+        time_updated INTEGER,
+        time_archived INTEGER
+      );
+      CREATE TABLE session_message (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        type TEXT,
+        seq INTEGER,
+        time_created INTEGER,
+        time_updated INTEGER,
+        data TEXT
+      );
+      CREATE TABLE session_part (
+        message_id TEXT,
+        session_id TEXT,
+        ordinal INTEGER,
+        type TEXT,
+        call_id TEXT,
+        time_created INTEGER,
+        time_updated INTEGER,
+        data TEXT,
+        PRIMARY KEY (message_id, ordinal)
+      );
+    `);
+    const v2Root = 'ses_v2_root';
+    const v2Fork = 'ses_v2_fork';
+    const v2Child = 'ses_v2_child';
+    const v2Untitled = 'ses_v2_untitled';
+    const insertV2Session = v2Db.prepare(
+      'INSERT INTO session_v2 (id, parent_id, fork_session_id, directory, title, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    insertV2Session.run(
+      v2Root,
+      null,
+      null,
+      project,
+      'OpenCode V2 会话',
+      1767323100000,
+      1767323200000
+    );
+    insertV2Session.run(
+      v2Fork,
+      null,
+      v2Root,
+      project,
+      'OpenCode V2 分支',
+      1767323150000,
+      1767323250000
+    );
+    insertV2Session.run(
+      v2Child,
+      v2Root,
+      null,
+      project,
+      'OpenCode V2 子代理',
+      1767323100000,
+      1767323210000
+    );
+    insertV2Session.run(
+      v2Untitled,
+      null,
+      null,
+      project,
+      null,
+      1767323300000,
+      1767323305000
+    );
+    const insertV2Message = v2Db.prepare(
+      'INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    insertV2Message.run(
+      'msg_v2_u1',
+      v2Root,
+      'user',
+      0,
+      1767323100100,
+      1767323100100,
+      JSON.stringify({
+        text: 'OpenCode V2 问题',
+        files: [{ mime: 'image/png', filename: 'shot.png' }],
+      })
+    );
+    insertV2Message.run(
+      'msg_v2_a1',
+      v2Root,
+      'assistant',
+      1,
+      1767323101000,
+      1767323102000,
+      JSON.stringify({ time: { created: 1767323101000 }, content: [] })
+    );
+    insertV2Message.run(
+      'msg_v2_a2',
+      v2Root,
+      'assistant',
+      2,
+      1767323110000,
+      1767323110500,
+      JSON.stringify({
+        time: { created: 1767323110000 },
+        content: [{ type: 'text', text: 'V2 内联回答' }],
+      })
+    );
+    insertV2Message.run(
+      'msg_v2_shell',
+      v2Root,
+      'shell',
+      3,
+      1767323120000,
+      1767323120500,
+      JSON.stringify({
+        command: 'ls -la',
+        output: { output: 'a.txt' },
+      })
+    );
+    insertV2Message.run(
+      'msg_v2_compact',
+      v2Root,
+      'compaction',
+      4,
+      1767323130000,
+      1767323130500,
+      JSON.stringify({ status: 'completed', summary: 'V2 压缩摘要' })
+    );
+    insertV2Message.run(
+      'msg_v2_idle',
+      v2Root,
+      'idle',
+      5,
+      1767323140000,
+      1767323140500,
+      JSON.stringify({ text: 'idle words' })
+    );
+    insertV2Message.run(
+      'msg_v2_fork',
+      v2Fork,
+      'user',
+      0,
+      1767323150100,
+      1767323150100,
+      JSON.stringify({ text: 'OpenCode V2 分支问题' })
+    );
+    insertV2Message.run(
+      'msg_v2_untitled',
+      v2Untitled,
+      'user',
+      0,
+      1767323300100,
+      1767323300100,
+      JSON.stringify({ text: '无标题问题' })
+    );
+    const insertV2Part = v2Db.prepare(
+      'INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    insertV2Part.run(
+      'msg_v2_a1',
+      v2Root,
+      0,
+      'reasoning',
+      1767323101000,
+      1767323101000,
+      JSON.stringify({ text: 'V2 思考' })
+    );
+    insertV2Part.run(
+      'msg_v2_a1',
+      v2Root,
+      1,
+      'text',
+      1767323101000,
+      1767323101000,
+      JSON.stringify({ text: 'V2 外部回答' })
+    );
+    insertV2Part.run(
+      'msg_v2_a1',
+      v2Root,
+      2,
+      'tool',
+      1767323101000,
+      1767323101000,
+      JSON.stringify({
+        name: 'read',
+        state: {
+          status: 'completed',
+          input: { path: 'a.ts' },
+          content: [{ type: 'text', text: 'V2 工具输出' }],
+        },
+      })
+    );
+    insertV2Part.run(
+      'msg_v2_a1',
+      v2Root,
+      3,
+      'tool',
+      1767323101000,
+      1767323101000,
+      JSON.stringify({
+        name: 'bash',
+        state: {
+          status: 'error',
+          input: { cmd: 'bad' },
+          error: { type: 'exec', message: 'boom' },
+        },
+      })
+    );
+    v2Db.close();
+
+    const v2Options = makeOptions(v2Data);
+    let v2Sessions = await opencodeAdapter.listSessions(v2Options);
+    assertEqual(v2Sessions.length, 3, 'OpenCode V2 根会话数量');
+    const v2ById = new Map(
+      v2Sessions.map((session) => [session.id, session])
+    );
+    assert(!v2ById.has(v2Child), 'OpenCode V2 子代理会话默认隐藏');
+    const v2RootSession = v2ById.get(v2Root)!;
+    assert(v2RootSession, 'OpenCode V2 找到根会话');
+    assertEqual(
+      v2RootSession.title,
+      'OpenCode V2 会话',
+      'OpenCode V2 标题'
+    );
+    assertEqual(v2RootSession.projectPath, project, 'OpenCode V2 项目路径');
+    assertEqual(v2RootSession.promptCount, 1, 'OpenCode V2 提示词数量');
+    assertEqual(
+      v2RootSession.lastActive,
+      1767323200000,
+      'OpenCode V2 更新时间'
+    );
+    assertEqual(
+      v2ById.get(v2Fork)?.forkedFrom,
+      v2Root,
+      'OpenCode V2 fork_session_id 分支标记'
+    );
+    const v2UntitledSession = v2ById.get(v2Untitled)!;
+    assertEqual(
+      v2UntitledSession.title,
+      '无标题问题',
+      'OpenCode V2 无标题回退首条用户消息'
+    );
+    assertEqual(
+      v2UntitledSession.titleSource,
+      'prompt',
+      'OpenCode V2 标题来源 prompt'
+    );
+
+    const v2Transcript = await opencodeAdapter.readTranscript(
+      v2RootSession,
+      v2Options,
+      100
+    );
+    assertEqual(
+      kinds(v2Transcript),
+      [
+        'user',
+        'thinking',
+        'assistant',
+        'tool',
+        'tool-result',
+        'tool',
+        'tool-result',
+        'assistant',
+        'tool',
+        'tool-result',
+        'system',
+        'assistant',
+      ],
+      'OpenCode V2 转录事件'
+    );
+    assert(
+      v2Transcript.events[0].text.includes('OpenCode V2 问题') &&
+        v2Transcript.events[0].text.includes('[Image: shot.png]'),
+      'OpenCode V2 用户消息与附件'
+    );
+    assert(
+      v2Transcript.events[4].text.includes('V2 工具输出'),
+      'OpenCode V2 工具输出'
+    );
+    assert(
+      v2Transcript.events[6].text.includes('❌') &&
+        v2Transcript.events[6].text.includes('boom'),
+      'OpenCode V2 工具错误'
+    );
+    assert(
+      v2Transcript.events[11].text.includes('V2 压缩摘要'),
+      'OpenCode V2 压缩摘要'
+    );
+    assertEqual(
+      opencodeAdapter.resumeCommand(v2RootSession, v2Options),
+      { command: 'opencode', args: ['--session', v2Root] },
+      'OpenCode V2 resume 命令'
+    );
+    await opencodeAdapter.deleteSession(v2RootSession, v2Options);
+    const v2Verify = new DatabaseSync(v2DbPath, { readOnly: true });
+    const remainingSessions = v2Verify
+      .prepare(
+        'SELECT id FROM session_v2 WHERE parent_id IS NULL ORDER BY id'
+      )
+      .all() as Array<{ id: string }>;
+    assertEqual(
+      remainingSessions.map((row) => row.id).sort(),
+      [v2Fork, v2Untitled].sort(),
+      'OpenCode V2 删除会话并级联删除子代理'
+    );
+    const remainingRootMessages = v2Verify
+      .prepare(
+        'SELECT COUNT(*) AS n FROM session_message WHERE session_id = ?'
+      )
+      .get(v2Root) as { n: number };
+    const remainingRootParts = v2Verify
+      .prepare(
+        'SELECT COUNT(*) AS n FROM session_part WHERE session_id = ?'
+      )
+      .get(v2Root) as { n: number };
+    v2Verify.close();
+    assertEqual(Number(remainingRootMessages.n), 0, 'OpenCode V2 删除消息');
+    assertEqual(Number(remainingRootParts.n), 0, 'OpenCode V2 删除 parts');
+
+    // V1 SQLite tables
+    const v1Data = path.join(root, 'opencode-v1');
+    fs.mkdirSync(v1Data, { recursive: true });
+    const v1DbPath = path.join(v1Data, 'opencode.db');
+    const v1Db2 = new DatabaseSync(v1DbPath);
+    v1Db2.exec(`
+      CREATE TABLE session (
+        id TEXT PRIMARY KEY,
+        project_id TEXT,
+        parent_id TEXT,
+        directory TEXT,
+        title TEXT,
+        time_created INTEGER,
+        time_updated INTEGER
+      );
+      CREATE TABLE message (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        time_created INTEGER,
+        data TEXT
+      );
+      CREATE TABLE part (
+        id TEXT PRIMARY KEY,
+        message_id TEXT,
+        data TEXT
+      );
+    `);
+    const v1Id = 'ses_v1_root';
+    v1Db2
+      .prepare(
+        'INSERT INTO session (id, project_id, parent_id, directory, title, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(v1Id, 'p1', null, project, 'OpenCode V1 会话', 1767323400000, 1767323490000);
+    v1Db2
+      .prepare(
+        'INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)'
+      )
+      .run(
+        'msg_v1_user',
+        v1Id,
+        1767323400100,
+        JSON.stringify({ role: 'user', time: { created: 1767323400100 } })
+      );
+    v1Db2
+      .prepare(
+        'INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)'
+      )
+      .run(
+        'msg_v1_assistant',
+        v1Id,
+        1767323401000,
+        JSON.stringify({
+          role: 'assistant',
+          time: { created: 1767323401000 },
+        })
+      );
+    v1Db2
+      .prepare('INSERT INTO part (id, message_id, data) VALUES (?, ?, ?)')
+      .run(
+        'prt_v1_user_text',
+        'msg_v1_user',
+        JSON.stringify({ type: 'text', text: 'OpenCode V1 问题' })
+      );
+    v1Db2
+      .prepare('INSERT INTO part (id, message_id, data) VALUES (?, ?, ?)')
+      .run(
+        'prt_v1_assistant_text',
+        'msg_v1_assistant',
+        JSON.stringify({ type: 'text', text: 'OpenCode V1 回答' })
+      );
+    v1Db2
+      .prepare('INSERT INTO part (id, message_id, data) VALUES (?, ?, ?)')
+      .run(
+        'prt_v1_assistant_tool',
+        'msg_v1_assistant',
+        JSON.stringify({
+          type: 'tool',
+          tool: 'bash',
+          state: {
+            status: 'completed',
+            input: { command: 'pwd' },
+            output: '/project',
+          },
+        })
+      );
+    v1Db2.close();
+
+    const v1Options = makeOptions(v1Data);
+    let v1Sessions = await opencodeAdapter.listSessions(v1Options);
+    assertEqual(v1Sessions.length, 1, 'OpenCode V1 SQLite 会话数');
+    assertEqual(v1Sessions[0].id, v1Id, 'OpenCode V1 会话 ID');
+    assertEqual(v1Sessions[0].title, 'OpenCode V1 会话', 'OpenCode V1 标题');
+    assertEqual(v1Sessions[0].promptCount, 1, 'OpenCode V1 提示词数量');
+    const v1Transcript = await opencodeAdapter.readTranscript(
+      v1Sessions[0],
+      v1Options,
+      100
+    );
+    assertEqual(
+      kinds(v1Transcript),
+      ['user', 'assistant', 'tool', 'tool-result'],
+      'OpenCode V1 转录事件'
+    );
+    assert(
+      v1Transcript.events[3].text.includes('/project'),
+      'OpenCode V1 工具输出'
+    );
+    await opencodeAdapter.deleteSession(v1Sessions[0], v1Options);
+    const v1Verify = new DatabaseSync(v1DbPath, { readOnly: true });
+    const v1SessionCount = v1Verify
+      .prepare('SELECT COUNT(*) AS n FROM session')
+      .get() as { n: number };
+    const v1MessageCount = v1Verify
+      .prepare('SELECT COUNT(*) AS n FROM message')
+      .get() as { n: number };
+    const v1PartCount = v1Verify
+      .prepare('SELECT COUNT(*) AS n FROM part')
+      .get() as { n: number };
+    v1Verify.close();
+    assertEqual(Number(v1SessionCount.n), 0, 'OpenCode V1 删除 session');
+    assertEqual(Number(v1MessageCount.n), 0, 'OpenCode V1 删除 message');
+    assertEqual(Number(v1PartCount.n), 0, 'OpenCode V1 删除 part');
+    v1Sessions = await opencodeAdapter.listSessions(v1Options);
+    assertEqual(v1Sessions.length, 0, 'OpenCode V1 删除后无会话');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function testOpenCodeTransfer(): Promise<void> {
+  console.log('• OpenCode 会话迁移');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cliopenmove'));
+  try {
+    const home = path.join(root, 'home');
+    const projectA = path.join(root, 'projects', 'opencode-a');
+    const projectB = path.join(root, 'projects', 'opencode-b');
+    const projectC = path.join(root, 'projects', 'opencode-c');
+    const projectB2 = path.join(root, 'projects', 'opencode-b2');
+    for (const dir of [projectA, projectB, projectC, projectB2]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const makeOptions = (dataDirOverride: string): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath: 'opencode',
+      extraArgs: [],
+      dataDirOverride,
+      maxSessionsPerProject: 50,
+    });
+    const writeJson = (file: string, value: unknown): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(value), 'utf8');
+    };
+
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+    if (!DatabaseSync) {
+      console.log('  （当前 Node 不支持 node:sqlite，跳过 OpenCode SQLite 迁移测试）');
+      return;
+    }
+
+    // V2 SQLite copy and move
+    const v2Data = path.join(root, 'opencode-v2');
+    fs.mkdirSync(v2Data, { recursive: true });
+    const v2DbPath = path.join(v2Data, 'opencode.db');
+    const v2Db = new DatabaseSync(v2DbPath);
+    v2Db.exec(`
+      CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT);
+      CREATE TABLE session_v2 (
+        id TEXT PRIMARY KEY,
+        project_id TEXT,
+        parent_id TEXT,
+        fork_session_id TEXT,
+        fork_boundary TEXT,
+        directory TEXT,
+        path TEXT,
+        title TEXT,
+        workspace_id TEXT,
+        time_created INTEGER,
+        time_updated INTEGER,
+        time_archived INTEGER
+      );
+      CREATE TABLE session_message (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        type TEXT,
+        seq INTEGER,
+        time_created INTEGER,
+        time_updated INTEGER,
+        data TEXT
+      );
+      CREATE TABLE session_part (
+        message_id TEXT,
+        session_id TEXT,
+        ordinal INTEGER,
+        type TEXT,
+        time_created INTEGER,
+        time_updated INTEGER,
+        data TEXT,
+        PRIMARY KEY (message_id, ordinal)
+      );
+    `);
+    v2Db.prepare('INSERT INTO project (id, worktree) VALUES (?, ?)').run(
+      'proj_b',
+      projectB
+    );
+    const v2Root = 'ses_v2_move_root';
+    const v2Child = 'ses_v2_move_child';
+    const v2OldUser = 'msg_v2_move_user';
+    const v2OldAssistant = 'msg_v2_move_assistant';
+    const insertV2Session = v2Db.prepare(
+      'INSERT INTO session_v2 (id, project_id, parent_id, directory, path, title, workspace_id, time_created, time_updated, time_archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    insertV2Session.run(
+      v2Root,
+      'proj_a',
+      null,
+      projectA,
+      '',
+      'V2 待迁移会话',
+      'ws_a',
+      1767324000000,
+      1767324100000,
+      null
+    );
+    insertV2Session.run(
+      v2Child,
+      'proj_a',
+      v2Root,
+      projectA,
+      '',
+      'V2 迁移子代理',
+      'ws_a',
+      1767324001000,
+      1767324002000,
+      null
+    );
+    const insertV2Message = v2Db.prepare(
+      'INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    insertV2Message.run(
+      v2OldUser,
+      v2Root,
+      'user',
+      0,
+      1767324000100,
+      1767324000100,
+      JSON.stringify({ text: 'V2 迁移问题' })
+    );
+    insertV2Message.run(
+      v2OldAssistant,
+      v2Root,
+      'assistant',
+      1,
+      1767324001000,
+      1767324001100,
+      JSON.stringify({
+        parentID: v2OldUser,
+        content: [],
+      })
+    );
+    v2Db
+      .prepare(
+        'INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        v2OldAssistant,
+        v2Root,
+        0,
+        'text',
+        1767324001000,
+        1767324001000,
+        JSON.stringify({ text: 'V2 迁移回答', messageID: v2OldAssistant })
+      );
+    v2Db.close();
+
+    const v2Options = makeOptions(v2Data);
+    const v2BeforeCopy = Date.now();
+    const v2Input: SessionInfo = {
+      agent: 'opencode',
+      id: v2Root,
+      title: 'V2 待迁移会话',
+      titleSource: 'custom',
+      projectPath: projectA,
+      filePath: '',
+      lastActive: 1767324100000,
+      size: 0,
+      promptCount: 1,
+    };
+    const v2Copied = await transferOpenCodeSession(
+      v2Input,
+      v2Options,
+      projectB,
+      'copy'
+    );
+    assert(
+      v2Copied.sessionId.startsWith('ses_') && v2Copied.sessionId !== v2Root,
+      'OpenCode V2 复制生成新会话 ID'
+    );
+    let verifyDb = new DatabaseSync(v2DbPath, { readOnly: true });
+    const copiedRootRow = verifyDb
+      .prepare('SELECT * FROM session_v2 WHERE id = ?')
+      .get(v2Copied.sessionId) as Record<string, any>;
+    assert(copiedRootRow, 'OpenCode V2 复制写入新会话行');
+    assertEqual(copiedRootRow.directory, projectB, 'OpenCode V2 复制目标目录');
+    assertEqual(copiedRootRow.path, '', 'OpenCode V2 复制 path 归零');
+    assertEqual(copiedRootRow.project_id, 'proj_b', 'OpenCode V2 复制项目 ID');
+    assertEqual(copiedRootRow.parent_id, null, 'OpenCode V2 复制根会话父 ID');
+    assertEqual(
+      copiedRootRow.workspace_id,
+      null,
+      'OpenCode V2 复制清理 workspace'
+    );
+    assert(
+      Number(copiedRootRow.time_created) >= v2BeforeCopy,
+      'OpenCode V2 复制更新时间'
+    );
+    const copiedChildRow = verifyDb
+      .prepare('SELECT * FROM session_v2 WHERE id = ?')
+      .get(v2Child) as Record<string, any> | undefined;
+    const copiedChildren = verifyDb
+      .prepare(
+        'SELECT * FROM session_v2 WHERE parent_id = ? ORDER BY id'
+      )
+      .all(v2Copied.sessionId) as Array<Record<string, any>>;
+    assert(
+      copiedChildren.length === 1 || copiedChildRow?.parent_id === v2Root,
+      'OpenCode V2 复制保留原父子关系'
+    );
+    assert(
+      copiedChildren.length === 1 &&
+        copiedChildren[0].directory === projectB &&
+        copiedChildren[0].project_id === 'proj_b',
+      'OpenCode V2 复制迁移子代理会话'
+    );
+    const copiedMessages = verifyDb
+      .prepare(
+        'SELECT * FROM session_message WHERE session_id = ? ORDER BY seq'
+      )
+      .all(v2Copied.sessionId) as Array<Record<string, any>>;
+    assertEqual(copiedMessages.length, 2, 'OpenCode V2 复制消息数');
+    assert(
+      copiedMessages[0].id !== v2OldUser &&
+        copiedMessages[1].id !== v2OldAssistant,
+      'OpenCode V2 复制生成新消息 ID'
+    );
+    const copiedAssistantData = JSON.parse(copiedMessages[1].data);
+    assertEqual(
+      copiedAssistantData.parentID,
+      copiedMessages[0].id,
+      'OpenCode V2 复制重写消息 parentID'
+    );
+    const copiedParts = verifyDb
+      .prepare('SELECT * FROM session_part WHERE session_id = ?')
+      .all(v2Copied.sessionId) as Array<Record<string, any>>;
+    assertEqual(copiedParts.length, 1, 'OpenCode V2 复制 parts');
+    assertEqual(
+      copiedParts[0].message_id,
+      copiedMessages[1].id,
+      'OpenCode V2 复制重写 part message_id'
+    );
+    const copiedPartData = JSON.parse(copiedParts[0].data);
+    assertEqual(
+      copiedPartData.messageID,
+      copiedMessages[1].id,
+      'OpenCode V2 复制重写 part 数据 messageID'
+    );
+    verifyDb.close();
+
+    let v2Sessions = await opencodeAdapter.listSessions(v2Options);
+    const listCopied = v2Sessions.find(
+      (session) => session.id === v2Copied.sessionId
+    );
+    assert(listCopied, 'OpenCode V2 复制后列表可见');
+    assertEqual(listCopied!.projectPath, projectB, 'OpenCode V2 复制列表项目');
+    const copiedTranscript = await opencodeAdapter.readTranscript(
+      listCopied!,
+      v2Options,
+      100
+    );
+    assertEqual(
+      kinds(copiedTranscript),
+      ['user', 'assistant'],
+      'OpenCode V2 复制后可读取转录'
+    );
+    assertEqual(
+      copiedTranscript.events[0].text,
+      'V2 迁移问题',
+      'OpenCode V2 复制转录内容'
+    );
+
+    const movedV2 = await transferOpenCodeSession(
+      v2Input,
+      v2Options,
+      projectB,
+      'move'
+    );
+    assertEqual(movedV2.sessionId, v2Root, 'OpenCode V2 移动保留会话 ID');
+    verifyDb = new DatabaseSync(v2DbPath, { readOnly: true });
+    const movedRootRow = verifyDb
+      .prepare('SELECT * FROM session_v2 WHERE id = ?')
+      .get(v2Root) as Record<string, any>;
+    const movedChildRow = verifyDb
+      .prepare('SELECT * FROM session_v2 WHERE id = ?')
+      .get(v2Child) as Record<string, any>;
+    assertEqual(movedRootRow.directory, projectB, 'OpenCode V2 移动更新目录');
+    assertEqual(movedRootRow.path, '', 'OpenCode V2 移动归零 path');
+    assertEqual(movedRootRow.project_id, 'proj_b', 'OpenCode V2 移动更新项目 ID');
+    assertEqual(movedChildRow.directory, projectB, 'OpenCode V2 移动子代理目录');
+    verifyDb.close();
+
+    // Move the copy to a project without a project row; fall back to sha1("directory:" + path)
+    const v2CopyInput: SessionInfo = {
+      agent: 'opencode',
+      id: v2Copied.sessionId,
+      title: 'V2 待迁移会话',
+      titleSource: 'custom',
+      projectPath: projectB,
+      filePath: '',
+      lastActive: 1767324100000,
+      size: 0,
+      promptCount: 1,
+    };
+    await transferOpenCodeSession(v2CopyInput, v2Options, projectC, 'move');
+    const expectedProjectId = crypto
+      .createHash('sha1')
+      .update(`directory:${path.resolve(projectC)}`)
+      .digest('hex');
+    verifyDb = new DatabaseSync(v2DbPath, { readOnly: true });
+    const movedToCRow = verifyDb
+      .prepare('SELECT * FROM session_v2 WHERE id = ?')
+      .get(v2Copied.sessionId) as Record<string, any>;
+    assertEqual(
+      movedToCRow.project_id,
+      expectedProjectId,
+      'OpenCode V2 新项目回退计算目录项目 ID'
+    );
+    assertEqual(movedToCRow.directory, projectC, 'OpenCode V2 移动到新项目目录');
+    verifyDb.close();
+
+    // Legacy JSON storage copy and move
+    const legacyData = path.join(root, 'opencode-legacy');
+    const legacyStorage = path.join(legacyData, 'storage');
+    writeJson(path.join(legacyStorage, 'project', 'proj_b_legacy.json'), {
+      id: 'proj_b_legacy',
+      worktree: projectB,
+      vcs: 'git',
+    });
+    const legacyOldId = 'ses_legacy_move';
+    const legacyOldMsgUser = 'msg_legacy_move_user';
+    const legacyOldMsgAssistant = 'msg_legacy_move_assistant';
+    const legacySessionFile = path.join(
+      legacyStorage,
+      'session',
+      'proj_a_legacy',
+      `${legacyOldId}.json`
+    );
+    writeJson(legacySessionFile, {
+      id: legacyOldId,
+      projectID: 'proj_a_legacy',
+      directory: projectA,
+      path: 'subdir',
+      title: '旧版待迁移会话',
+      time: { created: 1767324200000, updated: 1767324300000 },
+    });
+    const legacyMessageDir = path.join(
+      legacyStorage,
+      'message',
+      legacyOldId
+    );
+    writeJson(path.join(legacyMessageDir, `${legacyOldMsgUser}.json`), {
+      id: legacyOldMsgUser,
+      sessionID: legacyOldId,
+      role: 'user',
+      time: { created: 1767324200100 },
+    });
+    writeJson(path.join(legacyMessageDir, `${legacyOldMsgAssistant}.json`), {
+      id: legacyOldMsgAssistant,
+      sessionID: legacyOldId,
+      role: 'assistant',
+      parentID: legacyOldMsgUser,
+      time: { created: 1767324201000 },
+    });
+    writeJson(
+      path.join(legacyStorage, 'part', legacyOldMsgUser, 'prt_legacy_u.json'),
+      {
+        id: 'prt_legacy_u',
+        sessionID: legacyOldId,
+        messageID: legacyOldMsgUser,
+        type: 'text',
+        text: '旧版迁移问题',
+      }
+    );
+    writeJson(
+      path.join(
+        legacyStorage,
+        'part',
+        legacyOldMsgAssistant,
+        'prt_legacy_a.json'
+      ),
+      {
+        id: 'prt_legacy_a',
+        sessionID: legacyOldId,
+        messageID: legacyOldMsgAssistant,
+        type: 'text',
+        text: '旧版迁移回答',
+      }
+    );
+    const legacyOptions = makeOptions(legacyData);
+    const legacySessions = await opencodeAdapter.listSessions(legacyOptions);
+    assertEqual(legacySessions.length, 1, 'OpenCode 旧版迁移前会话数');
+    const legacyInput = legacySessions[0];
+    const legacyCopied = await transferOpenCodeSession(
+      legacyInput,
+      legacyOptions,
+      projectB,
+      'copy'
+    );
+    assert(
+      legacyCopied.sessionId.startsWith('ses_') &&
+        legacyCopied.sessionId !== legacyOldId,
+      'OpenCode 旧版复制生成新 ID'
+    );
+    const legacyCopyFile = path.join(
+      legacyStorage,
+      'session',
+      'proj_b_legacy',
+      `${legacyCopied.sessionId}.json`
+    );
+    assert(fs.existsSync(legacyCopyFile), 'OpenCode 旧版复制写入目标会话文件');
+    assert(fs.existsSync(legacySessionFile), 'OpenCode 旧版复制保留源会话');
+    const legacyCopyInfo = JSON.parse(
+      fs.readFileSync(legacyCopyFile, 'utf8')
+    );
+    assertEqual(legacyCopyInfo.id, legacyCopied.sessionId, 'OpenCode 旧版复制会话 ID');
+    assertEqual(legacyCopyInfo.projectID, 'proj_b_legacy', 'OpenCode 旧版复制项目 ID');
+    assertEqual(legacyCopyInfo.directory, projectB, 'OpenCode 旧版复制目录');
+    assertEqual(legacyCopyInfo.path, '', 'OpenCode 旧版复制 path 归零');
+    const legacyCopyMessageDir = path.join(
+      legacyStorage,
+      'message',
+      legacyCopied.sessionId
+    );
+    const legacyCopyMessages = fs
+      .readdirSync(legacyCopyMessageDir)
+      .filter((name) => name.endsWith('.json'));
+    assertEqual(legacyCopyMessages.length, 2, 'OpenCode 旧版复制消息文件');
+    const legacyCopyMsgFiles = legacyCopyMessages.map((name) =>
+      JSON.parse(
+        fs.readFileSync(path.join(legacyCopyMessageDir, name), 'utf8')
+      )
+    );
+    const copiedUser = legacyCopyMsgFiles.find((item) => item.role === 'user');
+    const copiedAssistant = legacyCopyMsgFiles.find(
+      (item) => item.role === 'assistant'
+    );
+    assert(copiedUser && copiedAssistant, 'OpenCode 旧版复制消息角色');
+    assert(
+      copiedUser.id !== legacyOldMsgUser &&
+        copiedAssistant.id !== legacyOldMsgAssistant,
+      'OpenCode 旧版复制生成新消息 ID'
+    );
+    assertEqual(
+      copiedAssistant.parentID,
+      copiedUser.id,
+      'OpenCode 旧版复制重写 parentID'
+    );
+    assertEqual(
+      copiedUser.sessionID,
+      legacyCopied.sessionId,
+      'OpenCode 旧版复制重写 sessionID'
+    );
+    assert(
+      fs.existsSync(
+        path.join(legacyStorage, 'part', copiedUser.id, 'prt_legacy_u.json')
+      ) ||
+        fs.readdirSync(path.join(legacyStorage, 'part', copiedUser.id)).length === 1,
+      'OpenCode 旧版复制 part 文件'
+    );
+    const legacyAfterCopy = await opencodeAdapter.listSessions(legacyOptions);
+    assertEqual(legacyAfterCopy.length, 2, 'OpenCode 旧版复制后会话数');
+    const legacyCopySession = legacyAfterCopy.find(
+      (item) => item.id === legacyCopied.sessionId
+    );
+    assertEqual(
+      legacyCopySession?.projectPath,
+      projectB,
+      'OpenCode 旧版复制会话归属目标项目'
+    );
+    const legacyCopyTranscript = await opencodeAdapter.readTranscript(
+      legacyCopySession!,
+      legacyOptions,
+      100
+    );
+    assertEqual(
+      kinds(legacyCopyTranscript),
+      ['user', 'assistant'],
+      'OpenCode 旧版复制后可读转录'
+    );
+    assertEqual(
+      legacyCopyTranscript.events[0].text,
+      '旧版迁移问题',
+      'OpenCode 旧版复制转录内容'
+    );
+
+    const legacyMoved = await transferOpenCodeSession(
+      legacyInput,
+      legacyOptions,
+      projectB,
+      'move'
+    );
+    assertEqual(legacyMoved.sessionId, legacyOldId, 'OpenCode 旧版移动保留 ID');
+    const legacyMovedFile = path.join(
+      legacyStorage,
+      'session',
+      'proj_b_legacy',
+      `${legacyOldId}.json`
+    );
+    assert(fs.existsSync(legacyMovedFile), 'OpenCode 旧版移动到目标项目目录');
+    assert(!fs.existsSync(legacySessionFile), 'OpenCode 旧版移动删除源会话文件');
+    const legacyMovedInfo = JSON.parse(
+      fs.readFileSync(legacyMovedFile, 'utf8')
+    );
+    assertEqual(legacyMovedInfo.directory, projectB, 'OpenCode 旧版移动更新目录');
+    assertEqual(legacyMovedInfo.projectID, 'proj_b_legacy', 'OpenCode 旧版移动更新项目 ID');
+    assertEqual(legacyMovedInfo.path, '', 'OpenCode 旧版移动 path 归零');
+    const legacyAfterMove = await opencodeAdapter.listSessions(legacyOptions);
+    assert(
+      legacyAfterMove.every((item) => item.projectPath === projectB),
+      'OpenCode 旧版移动后会话归属目标项目'
+    );
+
+    // V1 SQLite copy and move (project id from .git/opencode)
+    const v1Data = path.join(root, 'opencode-v1');
+    fs.mkdirSync(v1Data, { recursive: true });
+    fs.mkdirSync(path.join(projectB2, '.git'), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectB2, '.git', 'opencode'),
+      'proj_v1_target',
+      'utf8'
+    );
+    const v1DbPath = path.join(v1Data, 'opencode.db');
+    const v1Db = new DatabaseSync(v1DbPath);
+    v1Db.exec(`
+      CREATE TABLE session (
+        id TEXT PRIMARY KEY,
+        project_id TEXT,
+        parent_id TEXT,
+        directory TEXT,
+        path TEXT,
+        title TEXT,
+        time_created INTEGER,
+        time_updated INTEGER
+      );
+      CREATE TABLE message (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        time_created INTEGER,
+        data TEXT
+      );
+      CREATE TABLE part (
+        id TEXT PRIMARY KEY,
+        message_id TEXT,
+        data TEXT
+      );
+    `);
+    const v1SessionId = 'ses_v1_move';
+    v1Db
+      .prepare(
+        'INSERT INTO session (id, project_id, parent_id, directory, path, title, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        v1SessionId,
+        'proj_a',
+        null,
+        projectA,
+        '',
+        'V1 待迁移会话',
+        1767324400000,
+        1767324500000
+      );
+    v1Db
+      .prepare(
+        'INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)'
+      )
+      .run(
+        'msg_v1_move_user',
+        v1SessionId,
+        1767324400100,
+        JSON.stringify({ role: 'user', time: { created: 1767324400100 } })
+      );
+    v1Db
+      .prepare(
+        'INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)'
+      )
+      .run(
+        'msg_v1_move_assistant',
+        v1SessionId,
+        1767324401000,
+        JSON.stringify({
+          role: 'assistant',
+          parentID: 'msg_v1_move_user',
+          time: { created: 1767324401000 },
+        })
+      );
+    v1Db
+      .prepare('INSERT INTO part (id, message_id, data) VALUES (?, ?, ?)')
+      .run(
+        'prt_v1_move_user',
+        'msg_v1_move_user',
+        JSON.stringify({ type: 'text', text: 'V1 迁移问题' })
+      );
+    v1Db
+      .prepare('INSERT INTO part (id, message_id, data) VALUES (?, ?, ?)')
+      .run(
+        'prt_v1_move_assistant',
+        'msg_v1_move_assistant',
+        JSON.stringify({ type: 'text', text: 'V1 迁移回答' })
+      );
+    v1Db.close();
+    const v1Options = makeOptions(v1Data);
+    const v1Input: SessionInfo = {
+      agent: 'opencode',
+      id: v1SessionId,
+      title: 'V1 待迁移会话',
+      titleSource: 'custom',
+      projectPath: projectA,
+      filePath: '',
+      lastActive: 1767324500000,
+      size: 0,
+      promptCount: 1,
+    };
+    const v1Copied = await transferOpenCodeSession(
+      v1Input,
+      v1Options,
+      projectB2,
+      'copy'
+    );
+    assert(v1Copied.sessionId.startsWith('ses_'), 'OpenCode V1 复制生成新 ID');
+    let v1Verify = new DatabaseSync(v1DbPath, { readOnly: true });
+    const v1CopiedRow = v1Verify
+      .prepare('SELECT * FROM session WHERE id = ?')
+      .get(v1Copied.sessionId) as Record<string, any>;
+    assert(v1CopiedRow, 'OpenCode V1 复制写入 session');
+    assertEqual(v1CopiedRow.directory, projectB2, 'OpenCode V1 复制目录');
+    assertEqual(v1CopiedRow.project_id, 'proj_v1_target', 'OpenCode V1 复制项目 ID');
+    const v1CopiedMessages = v1Verify
+      .prepare('SELECT * FROM message WHERE session_id = ? ORDER BY time_created')
+      .all(v1Copied.sessionId) as Array<Record<string, any>>;
+    assertEqual(v1CopiedMessages.length, 2, 'OpenCode V1 复制消息数');
+    assertEqual(
+      JSON.parse(v1CopiedMessages[1].data).parentID,
+      v1CopiedMessages[0].id,
+      'OpenCode V1 复制重写 parentID'
+    );
+    const v1CopiedParts = v1Verify
+      .prepare(
+        'SELECT p.* FROM part p JOIN message m ON p.message_id = m.id WHERE m.session_id = ?'
+      )
+      .all(v1Copied.sessionId) as Array<Record<string, any>>;
+    assertEqual(v1CopiedParts.length, 2, 'OpenCode V1 复制 parts');
+    v1Verify.close();
+    const v1CopiedSession = (
+      await opencodeAdapter.listSessions(v1Options)
+    ).find((item) => item.id === v1Copied.sessionId);
+    assertEqual(v1CopiedSession?.projectPath, projectB2, 'OpenCode V1 复制列表项目');
+    assertEqual(
+      kinds(
+        await opencodeAdapter.readTranscript(
+          v1CopiedSession!,
+          v1Options,
+          100
+        )
+      ),
+      ['user', 'assistant'],
+      'OpenCode V1 复制后可读转录'
+    );
+    await transferOpenCodeSession(v1Input, v1Options, projectB2, 'move');
+    v1Verify = new DatabaseSync(v1DbPath, { readOnly: true });
+    const v1MovedRow = v1Verify
+      .prepare('SELECT * FROM session WHERE id = ?')
+      .get(v1SessionId) as Record<string, any>;
+    assertEqual(v1MovedRow.directory, projectB2, 'OpenCode V1 移动目录');
+    assertEqual(v1MovedRow.project_id, 'proj_v1_target', 'OpenCode V1 移动项目 ID');
+    v1Verify.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function testResumeHandoff(): Promise<void> {
   console.log('• 跨窗口恢复交接');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clihandoff'));
@@ -2744,6 +4109,8 @@ async function main(): Promise<void> {
     await testClaudeContinuedSessions();
     await testOtherAgentContinuations();
     await testMinimax();
+    await testOpenCode();
+    await testOpenCodeTransfer();
     await testResumeHandoff();
     await scanRealData();
     console.log(`\n全部通过：${assertions} 项断言。`);
