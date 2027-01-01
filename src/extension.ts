@@ -2,7 +2,9 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AgentService } from './core/agentService';
 import { claimResumeHandoff } from './core/handoff';
+import { clearExecutableCache } from './core/executable';
 import { setTranslator, t } from './core/i18n';
+import { pathExists } from './core/util';
 import { registerCommands } from './commands';
 import {
   CURRENT_PROJECT_ONLY_STATE_KEY,
@@ -101,20 +103,26 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
-  const setupWatchers = (): void => {
-    disposeWatchers();
+  type WatchTarget = { base: string; patterns: string[] };
 
+  const collectWatchTargets = (): WatchTarget[] => {
+    const targets: WatchTarget[] = [];
     const watchData = (agentId: 'claude' | 'codex' | 'antigravity' | 'copilot' |
-      'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax' | 'opencode', patterns: string[]): void => {
+      'cursor' | 'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax' | 'opencode', patterns: string[]): void => {
       const opts = service.optionsFor(agentId);
       const dir = service.adapterFor(agentId).dataDir(opts);
-      for (const pattern of patterns) watch(dir, pattern);
+      targets.push({ base: dir, patterns });
     };
 
     watchData('claude', ['**/*.jsonl']);
     watchData('codex', ['**/*.jsonl']);
     watchData('antigravity', ['brain/**', 'history.jsonl', 'cache/**']);
     watchData('copilot', ['session-state/**', 'chats/**']);
+    watchData('cursor', [
+      'chats/*/*/store.db*',
+      'chats/*/*/meta.json',
+      'projects/*/agent-transcripts/**/*.jsonl',
+    ]);
     watchData('openclaude', ['**/*.jsonl']);
     watchData('qoder', ['**/*.jsonl']);
     watchData('kimi', ['sessions/**', 'session_index.jsonl']);
@@ -130,14 +138,36 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const agentId of ['claude', 'openclaude', 'qoder'] as const) {
       const opts = service.optionsFor(agentId);
       const root = path.dirname(service.adapterFor(agentId).dataDir(opts));
-      watch(root, 'history.jsonl');
+      targets.push({ base: root, patterns: ['history.jsonl'] });
     }
 
     const claudeOptions = service.optionsFor('claude');
     const codexOptions = service.optionsFor('codex');
     const codexHome = path.join(codexOptions.homeDir, '.codex');
-    watch(claudeOptions.homeDir, '.claude.json');
-    watch(codexHome, 'state*.sqlite*');
+    targets.push({ base: claudeOptions.homeDir, patterns: ['.claude.json'] });
+    targets.push({ base: codexHome, patterns: ['state*.sqlite*'] });
+    return targets;
+  };
+
+  let activeWatcherSignature = '';
+  const watcherSignature = (): string =>
+    collectWatchTargets()
+      .filter((target) => pathExists(target.base))
+      .map((target) => target.base)
+      .join('\n');
+
+  const setupWatchers = (): void => {
+    disposeWatchers();
+    // Only watch data directories that actually exist on disk. Registering watchers for every
+    // supported-but-uninstalled agent keeps unnecessary OS watchers alive and wastes memory as
+    // the number of adapters grows.
+    const existing = collectWatchTargets().filter((target) =>
+      pathExists(target.base)
+    );
+    for (const target of existing) {
+      for (const pattern of target.patterns) watch(target.base, pattern);
+    }
+    activeWatcherSignature = existing.map((target) => target.base).join('\n');
   };
 
   // The extension activates on onStartupFinished; file watchers start when the view first becomes visible,
@@ -151,6 +181,17 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     treeView.onDidChangeVisibility(() => {
       if (treeView.visible) ensureWatchers();
+    }),
+    // An agent's data directory may be created after the view was opened (for example the first
+    // time a CLI runs). Re-arm watchers once a refresh makes the new directory visible.
+    provider.onDidChangeTreeData(() => {
+      if (!watchersStarted) return;
+      if (watcherSignature() !== activeWatcherSignature) {
+        // A new agent data directory appeared: also drop cached PATH lookups so the next
+        // load reports the CLI as installed without waiting for the cache TTL.
+        clearExecutableCache();
+        setupWatchers();
+      }
     })
   );
   if (treeView.visible) ensureWatchers();

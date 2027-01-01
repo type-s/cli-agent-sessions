@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.6
+
+- 新增 **Cursor CLI**（`cursor-agent`）适配器
+- 读取 `~/.cursor/chats/<工作区哈希>/<会话ID>/store.db`（SQLite `blobs` + `meta`）与同目录 `meta.json`、`prompt_history.json`：按根 Blob（protobuf，`latestRootBlobId`）中的消息顺序还原对话，根 Blob 缺失时回退按 `blobs` 写入顺序读取 JSON 消息
+- 解析聊天存储消息块：用户 `<user_query>`（剥离包装并跳过 `<user_info>`、`<timestamp>` 等注入上下文）、助手文本、思考过程（`reasoning` / `thinking`）、工具调用（`tool-call`）与工具结果（`tool-result`，按 `toolCallId` 关联工具名并标记错误）
+- 兼容 `~/.cursor/projects/<编码项目>/agent-transcripts/<会话ID>/<会话ID>.jsonl`（含平铺 `<会话ID>.jsonl` 布局）转录作为回退数据源；同一会话同时存在聊天存储与转录时优先使用字段更完整的聊天存储且只显示一次，`subagents/` 子代理转录不作为独立会话
+- 支持从 `meta.json`（`title` / `cwd` / `createdAtMs` / `updatedAtMs` / `hasConversation` / `isSubagent`）、`meta` 表（hex 或明文 JSON 的 `agentId` / `name` / `workspacePath` / `createdAt` / `latestRootBlobId`）、根 Blob（cwd、`file://` 工作区 URI、更新时间）及 `<user_info>` 的 `Workspace Path:` 解析标题、项目路径与时间；过滤子代理与无对话会话；项目目录名解码支持 Unix 与 Windows 盘符
+- 支持数据目录解析：`cliAgents.cursor.dataDir` 覆盖、`CURSOR_CONFIG_DIR`、`XDG_CONFIG_HOME/cursor` 与默认 `~/.cursor`；配置入口支持 `~/.cursor/cli-config.json`、`~/.cursor/mcp.json` 及项目 `.cursor/cli.json`、`.cursor/mcp.json`
+- 支持 `cursor-agent --resume <会话ID>` 恢复与 `cursor-agent [提示词]` 新建会话；删除会话时移除 `store.db` 所在会话目录并清理同 ID 的转录副本（含 `subagents/`）；文件监听覆盖聊天存储与转录目录
+- 新增 `cliAgents.cursor.binaryPath`、`cliAgents.cursor.dataDir`、`cliAgents.cursor.extraArgs` 设置及中英文说明
+- 补充 Cursor 聊天存储（根 Blob 顺序、回退顺序、子代理/空会话过滤、去重）与 JSONL 转录的自检用例，README、中英文文案同步更新
+- 性能优化：缓存 CLI 可执行文件 PATH 查找结果（手动刷新、配置变更或新数据目录出现时立即失效），合并 Windows 扩展名探测的大小写变体；Agent 存在性（PATH 与数据目录）只在首次加载快照、手动刷新或配置变更时探测一次，后续自动刷新复用探测结果，仅重读已存在 Agent 的会话与配置；未安装且无数据的 Agent 不占用任何刷新开销；仅为实际存在的数据目录注册文件监听，避免支持的 Agent 数量增加后在未安装时产生额外 CPU 与内存开销
+
 ## 0.5.5
 
 - 新增 **OpenCode CLI** 适配器（默认命令 `opencode`，恢复命令 `opencode --session <会话ID>`）

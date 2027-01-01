@@ -6,6 +6,7 @@ export type AgentId =
   | 'codex'
   | 'antigravity'
   | 'copilot'
+  | 'cursor'
   | 'openclaude'
   | 'qoder'
   | 'kimi'

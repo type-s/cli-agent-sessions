@@ -12,6 +12,10 @@ import { claudeAdapter } from './agents/claude';
 import { codexAdapter } from './agents/codex';
 import { antigravityAdapter } from './agents/antigravity';
 import { copilotAdapter } from './agents/copilot';
+import {
+  cursorAdapter,
+  decodeCursorProjectDir,
+} from './agents/cursor';
 import { kimiAdapter } from './agents/kimi';
 import { openclaudeAdapter } from './agents/openclaude';
 import { opencodeAdapter } from './agents/opencode';
@@ -3321,6 +3325,682 @@ async function testOpenCode(): Promise<void> {
   }
 }
 
+async function testCursor(): Promise<void> {
+  console.log('• Cursor CLI 适配器');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clicursor'));
+  const savedCursorDir = process.env.CURSOR_CONFIG_DIR;
+  const savedXdg = process.env.XDG_CONFIG_HOME;
+  delete process.env.CURSOR_CONFIG_DIR;
+  delete process.env.XDG_CONFIG_HOME;
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'cursor-demo');
+    fs.mkdirSync(project, { recursive: true });
+    const cursorRoot = path.join(home, '.cursor');
+    const makeOptions = (
+      dataDirOverride?: string,
+      binaryPath = 'cursor-agent',
+      extraArgs: string[] = []
+    ): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath,
+      extraArgs,
+      dataDirOverride,
+      maxSessionsPerProject: 50,
+    });
+    const writeJson = (file: string, value: unknown): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(value), 'utf8');
+    };
+    const blobId = (data: Buffer): string =>
+      crypto.createHash('sha256').update(data).digest('hex');
+
+    // 项目目录名解码
+    assertEqual(
+      decodeCursorProjectDir('Users-u-proj'),
+      '/Users/u/proj',
+      'Cursor 项目目录解码（Unix）'
+    );
+    assertEqual(
+      decodeCursorProjectDir('Z--Sources-My-App'),
+      'Z:\\Sources\\My\\App',
+      'Cursor 项目目录解码（Windows）'
+    );
+
+    // 配置入口与数据目录解析
+    writeJson(path.join(cursorRoot, 'cli-config.json'), { version: 1 });
+    writeJson(path.join(project, '.cursor', 'cli.json'), {
+      permissions: {},
+    });
+    const options = makeOptions();
+    const status = await cursorAdapter.detect(options);
+    assertEqual(
+      status.dataDir,
+      cursorRoot,
+      'Cursor 默认数据目录 ~/.cursor'
+    );
+    assertEqual(
+      status.dataExists,
+      true,
+      'Cursor 数据目录存在判定'
+    );
+    process.env.CURSOR_CONFIG_DIR = path.join(root, 'custom-cursor');
+    assertEqual(
+      cursorAdapter.dataDir(options),
+      path.join(root, 'custom-cursor'),
+      'CURSOR_CONFIG_DIR 优先'
+    );
+    delete process.env.CURSOR_CONFIG_DIR;
+    process.env.XDG_CONFIG_HOME = path.join(root, 'xdg-config');
+    assertEqual(
+      cursorAdapter.dataDir(options),
+      path.join(root, 'xdg-config', 'cursor'),
+      'XDG_CONFIG_HOME/cursor 回退'
+    );
+    delete process.env.XDG_CONFIG_HOME;
+    assertEqual(
+      cursorAdapter.dataDir(makeOptions(path.join(root, 'override'))),
+      path.join(root, 'override'),
+      'cliAgents.cursor.dataDir 覆盖'
+    );
+
+    const userConfigs = await cursorAdapter.listConfigFiles(options);
+    assertEqual(userConfigs.length, 2, 'Cursor 用户级配置数量');
+    assertEqual(
+      userConfigs[0].path,
+      path.join(cursorRoot, 'cli-config.json'),
+      'Cursor cli-config.json 路径'
+    );
+    assertEqual(userConfigs[0].exists, true, 'Cursor cli-config.json 存在');
+    assertEqual(userConfigs[1].exists, false, 'Cursor mcp.json 未创建');
+    const projectConfigs = await cursorAdapter.listConfigFiles(
+      options,
+      project
+    );
+    assertEqual(projectConfigs.length, 4, 'Cursor 含项目级配置数量');
+    assertEqual(
+      projectConfigs[2].path,
+      path.join(project, '.cursor', 'cli.json'),
+      'Cursor 项目级 cli.json 路径'
+    );
+    assertEqual(
+      projectConfigs[2].exists,
+      true,
+      'Cursor 项目级 cli.json 存在'
+    );
+    assertEqual(
+      projectConfigs[3].exists,
+      false,
+      'Cursor 项目级 mcp.json 未创建'
+    );
+
+    // JSONL 转录夹具（嵌套 + 平铺 + 子代理）
+    const encodeSlug = (value: string): string =>
+      value.replace(/^[\\/]+/, '').replace(/[^A-Za-z0-9]/g, '-');
+    const slug = encodeSlug(project);
+    const transcriptsRoot = path.join(
+      cursorRoot,
+      'projects',
+      slug,
+      'agent-transcripts'
+    );
+    const transcriptId = '33333333-3333-4333-8333-333333333333';
+    const transcriptFile = path.join(
+      transcriptsRoot,
+      transcriptId,
+      `${transcriptId}.jsonl`
+    );
+    writeJsonl(transcriptFile, [
+      {
+        role: 'user',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: `<user_info>\nWorkspace Path: ${project}\n</user_info>`,
+            },
+          ],
+        },
+      },
+      {
+        role: 'user',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: '<timestamp>Friday, Sep 11, 2026, 11:07 AM (UTC+8)</timestamp>\n<user_query>\n转录会话问题\n</user_query>',
+            },
+          ],
+        },
+      },
+      {
+        role: 'assistant',
+        message: {
+          content: [
+            { type: 'text', text: '转录会话回答' },
+            { type: 'tool_use', name: 'Shell', input: { command: 'ls -la' } },
+          ],
+        },
+      },
+      { type: 'turn_ended', status: 'success' },
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>第二个问题</user_query>' }],
+        },
+      },
+    ]);
+    writeJsonl(path.join(path.dirname(transcriptFile), 'subagents', 'sub-1.jsonl'), [
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>子代理提示</user_query>' }],
+        },
+      },
+      { type: 'turn_ended', status: 'success' },
+    ]);
+    const flatId = '44444444-4444-4444-8444-444444444444';
+    const flatFile = path.join(transcriptsRoot, `${flatId}.jsonl`);
+    writeJsonl(flatFile, [
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>平铺转录会话</user_query>' }],
+        },
+      },
+      {
+        role: 'assistant',
+        message: { content: [{ type: 'text', text: '平铺回答' }] },
+      },
+    ]);
+
+    const sessionOneId = '11111111-1111-4111-8111-111111111111';
+    const sessionTwoId = '22222222-2222-4222-8222-222222222222';
+    const workspaceHash = crypto
+      .createHash('md5')
+      .update(project)
+      .digest('hex');
+    let storeOnePath = '';
+
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+    const sqliteAvailable = Boolean(DatabaseSync);
+    if (!sqliteAvailable) {
+      console.log(
+        '  （当前 Node 不支持 node:sqlite，跳过 Cursor 聊天存储测试）'
+      );
+    } else {
+      const pbVarint = (value: number): Buffer => {
+        const bytes: number[] = [];
+        let rest = value;
+        while (rest >= 0x80) {
+          bytes.push((rest % 0x80) | 0x80);
+          rest = Math.floor(rest / 0x80);
+        }
+        bytes.push(rest);
+        return Buffer.from(bytes);
+      };
+      const pbBytesField = (field: number, payload: Buffer): Buffer =>
+        Buffer.concat([
+          pbVarint(field * 8 + 2),
+          pbVarint(payload.length),
+          payload,
+        ]);
+      const pbVarintField = (field: number, value: number): Buffer =>
+        Buffer.concat([pbVarint(field * 8), pbVarint(value)]);
+      const createStore = (
+        sessionId: string
+      ): { dir: string; db: any; path: string } => {
+        const dir = path.join(cursorRoot, 'chats', workspaceHash, sessionId);
+        fs.mkdirSync(dir, { recursive: true });
+        const storePath = path.join(dir, 'store.db');
+        const db = new DatabaseSync(storePath);
+        db.exec(
+          'CREATE TABLE blobs (id TEXT PRIMARY KEY, data BLOB); CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);'
+        );
+        return { dir, db, path: storePath };
+      };
+      const insertBlob = (db: any, data: Buffer): string => {
+        const id = blobId(data);
+        db.prepare(
+          'INSERT OR REPLACE INTO blobs (id, data) VALUES (?, ?)'
+        ).run(id, data);
+        return id;
+      };
+
+      // 会话一：根 Blob 指定消息顺序，meta.json 提供标题与 cwd，meta 表为 hex JSON
+      const storeOne = createStore(sessionOneId);
+      storeOnePath = storeOne.path;
+      const baseTime = 1767323045000;
+      const messageObjects = [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `<user_info>\nWorkspace Path: ${project}\n</user_info>`,
+            },
+          ],
+          createdAt: baseTime,
+        },
+        {
+          role: 'user',
+          content:
+            '<timestamp>Friday, Sep 11, 2026, 11:07 AM (UTC+8)</timestamp>\n<user_query>\n修复 Cursor 会话\n</user_query>',
+          createdAt: baseTime + 1000,
+        },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: '我先读取文件' },
+            { type: 'reasoning', text: '分析代码结构' },
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'Read',
+              args: { path: 'src/app.ts' },
+            },
+          ],
+          createdAt: baseTime + 2000,
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'call-1',
+              result: 'export const x = 1;',
+            },
+          ],
+          createdAt: baseTime + 3000,
+        },
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: '已完成修复。' }],
+          createdAt: baseTime + 4000,
+        },
+      ];
+      const messageDigests: Buffer[] = [];
+      for (const obj of messageObjects) {
+        const data = Buffer.from(JSON.stringify(obj), 'utf8');
+        insertBlob(storeOne.db, data);
+        messageDigests.push(
+          crypto.createHash('sha256').update(data).digest()
+        );
+      }
+      const rootBytes = Buffer.concat([
+        ...messageDigests.map((digest) => pbBytesField(1, digest)),
+        pbBytesField(21, pbBytesField(1, Buffer.from(project, 'utf8'))),
+        pbVarintField(26, baseTime + 5000),
+      ]);
+      const rootId = insertBlob(storeOne.db, rootBytes);
+      // 未被根 Blob 引用的非 JSON Blob 不应影响解析
+      insertBlob(storeOne.db, Buffer.from([0x0a, 0x02, 0xff, 0xfe]));
+      const metaValue = JSON.stringify({
+        agentId: sessionOneId,
+        latestRootBlobId: rootId,
+        name: 'Cursor 元数据名称',
+        createdAt: baseTime,
+        workspacePath: project,
+        lastUsedModel: 'composer-2.5',
+      });
+      storeOne.db
+        .prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
+        .run('0', Buffer.from(metaValue, 'utf8').toString('hex'));
+      storeOne.db.close();
+      writeJson(path.join(storeOne.dir, 'meta.json'), {
+        schemaVersion: 1,
+        title: 'Cursor 聊天标题',
+        createdAtMs: baseTime,
+        updatedAtMs: baseTime + 5000,
+        hasConversation: true,
+        cwd: project,
+      });
+
+      // 会话二：无 meta.json、无根 Blob，meta 为明文 JSON，按 blobs 写入顺序回退
+      const storeTwo = createStore(sessionTwoId);
+      insertBlob(
+        storeTwo.db,
+        Buffer.from(
+          JSON.stringify({
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: `<user_info>\nWorkspace Path: ${project}\n</user_info>`,
+              },
+              { type: 'text', text: '<user_query>第二条 Cursor 会话</user_query>' },
+            ],
+          }),
+          'utf8'
+        )
+      );
+      insertBlob(storeTwo.db, Buffer.from([0x0a, 0x03, 0x01, 0x02, 0x03]));
+      insertBlob(
+        storeTwo.db,
+        Buffer.from(
+          JSON.stringify({
+            role: 'assistant',
+            content: [{ type: 'text', text: '第二条回答' }],
+          }),
+          'utf8'
+        )
+      );
+      storeTwo.db
+        .prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
+        .run(
+          '0',
+          JSON.stringify({ agentId: sessionTwoId, createdAt: baseTime })
+        );
+      storeTwo.db.close();
+
+      // 子代理会话与无对话会话应被隐藏
+      const subagent = createStore('55555555-5555-4555-8555-555555555555');
+      insertBlob(
+        subagent.db,
+        Buffer.from(
+          JSON.stringify({
+            role: 'user',
+            content: '<user_query>子代理问题</user_query>',
+          }),
+          'utf8'
+        )
+      );
+      subagent.db.close();
+      writeJson(path.join(subagent.dir, 'meta.json'), {
+        schemaVersion: 1,
+        hasConversation: true,
+        isSubagent: true,
+      });
+      const emptyStore = createStore('66666666-6666-4666-8666-666666666666');
+      emptyStore.db.close();
+      writeJson(path.join(emptyStore.dir, 'meta.json'), {
+        schemaVersion: 1,
+        hasConversation: false,
+      });
+
+      // 同 ID 的转录副本：应被聊天存储去重，删除会话时一并清理
+      writeJsonl(
+        path.join(transcriptsRoot, sessionOneId, `${sessionOneId}.jsonl`),
+        [
+          {
+            role: 'user',
+            message: {
+              content: [
+                {
+                  type: 'text',
+                  text: '<user_query>转录副本不应覆盖存储</user_query>',
+                },
+              ],
+            },
+          },
+        ]
+      );
+    }
+
+    const sessions = await cursorAdapter.listSessions(options);
+    assertEqual(
+      sessions.length,
+      sqliteAvailable ? 4 : 2,
+      'Cursor 会话数量（含去重与过滤）'
+    );
+    const byId = new Map(sessions.map((session) => [session.id, session]));
+
+    if (sqliteAvailable) {
+      const one = byId.get(sessionOneId);
+      assert(one, 'Cursor 聊天存储会话一存在');
+      assertEqual(one!.title, 'Cursor 聊天标题', 'Cursor meta.json 标题');
+      assertEqual(
+        one!.titleSource,
+        'history',
+        'Cursor meta.json 标题来源'
+      );
+      assertEqual(one!.projectPath, project, 'Cursor meta.json cwd 项目路径');
+      assertEqual(
+        one!.promptCount,
+        1,
+        'Cursor 提示词计数（过滤注入上下文）'
+      );
+      assertEqual(one!.filePath, storeOnePath, 'Cursor 会话文件指向 store.db');
+      assert(one!.lastActive >= 1767323050000, 'Cursor 最近活动时间');
+      assert(one!.size > 0, 'Cursor 存储大小');
+      assert(
+        !byId.has('55555555-5555-4555-8555-555555555555'),
+        'Cursor 过滤子代理会话'
+      );
+      assert(
+        !byId.has('66666666-6666-4666-8666-666666666666'),
+        'Cursor 过滤无对话会话'
+      );
+
+      const two = byId.get(sessionTwoId);
+      assert(two, 'Cursor 聊天存储会话二存在');
+      assertEqual(two!.title, '第二条 Cursor 会话', 'Cursor 首条提示回退标题');
+      assertEqual(two!.titleSource, 'prompt', 'Cursor 首条提示标题来源');
+      assertEqual(two!.projectPath, project, 'Cursor <user_info> 工作区路径');
+      assertEqual(two!.promptCount, 1, 'Cursor 会话二提示词计数');
+
+      const transcriptOne = await cursorAdapter.readTranscript(
+        one!,
+        options,
+        200
+      );
+      assertEqual(
+        kinds(transcriptOne),
+        ['user', 'assistant', 'thinking', 'tool', 'tool-result', 'assistant'],
+        'Cursor 存储转录事件类型'
+      );
+      assertEqual(
+        transcriptOne.events[0].text,
+        '修复 Cursor 会话',
+        'Cursor 用户提示剥离包装与时间标签'
+      );
+      assertEqual(
+        transcriptOne.events[1].text,
+        '我先读取文件',
+        'Cursor 助手文本'
+      );
+      assertEqual(
+        transcriptOne.events[2].text,
+        '分析代码结构',
+        'Cursor 思考内容'
+      );
+      assertEqual(
+        transcriptOne.events[3].toolName,
+        'Read',
+        'Cursor 工具调用名称'
+      );
+      assert(
+        transcriptOne.events[3].text.includes('"path": "src/app.ts"'),
+        'Cursor 工具调用参数'
+      );
+      assertEqual(
+        transcriptOne.events[4].toolName,
+        'Read',
+        'Cursor 工具结果按 toolCallId 关联名称'
+      );
+      assertEqual(
+        transcriptOne.events[4].text,
+        'export const x = 1;',
+        'Cursor 工具结果内容'
+      );
+      assertEqual(
+        transcriptOne.events[5].text,
+        '已完成修复。',
+        'Cursor 最终回答'
+      );
+      assertEqual(transcriptOne.total, 6, 'Cursor 存储转录总数');
+      assertEqual(transcriptOne.truncated, false, 'Cursor 存储转录未截断');
+
+      const transcriptTwo = await cursorAdapter.readTranscript(
+        two!,
+        options,
+        200
+      );
+      assertEqual(
+        kinds(transcriptTwo),
+        ['user', 'assistant'],
+        'Cursor 回退顺序转录事件'
+      );
+      assertEqual(
+        transcriptTwo.events[0].text,
+        '第二条 Cursor 会话',
+        'Cursor 回退顺序用户消息'
+      );
+      assertEqual(
+        transcriptTwo.events[1].text,
+        '第二条回答',
+        'Cursor 回退顺序助手消息'
+      );
+    }
+
+    const transcriptSession = byId.get(transcriptId);
+    assert(transcriptSession, 'Cursor JSONL 转录会话存在');
+    assertEqual(
+      transcriptSession!.title,
+      '转录会话问题',
+      'Cursor 转录首条提示标题'
+    );
+    assertEqual(
+      transcriptSession!.titleSource,
+      'prompt',
+      'Cursor 转录标题来源'
+    );
+    assertEqual(transcriptSession!.promptCount, 2, 'Cursor 转录提示词计数');
+    assertEqual(
+      transcriptSession!.projectPath,
+      project,
+      'Cursor 转录 Workspace Path'
+    );
+    assertEqual(
+      transcriptSession!.filePath,
+      transcriptFile,
+      'Cursor 转录文件路径'
+    );
+    const transcriptResult = await cursorAdapter.readTranscript(
+      transcriptSession!,
+      options,
+      200
+    );
+    assertEqual(
+      kinds(transcriptResult),
+      ['user', 'assistant', 'tool', 'user'],
+      'Cursor JSONL 转录事件类型'
+    );
+    assertEqual(
+      transcriptResult.events[0].text,
+      '转录会话问题',
+      'Cursor JSONL 用户提示'
+    );
+    assertEqual(
+      transcriptResult.events[1].text,
+      '转录会话回答',
+      'Cursor JSONL 助手文本'
+    );
+    assertEqual(
+      transcriptResult.events[2].toolName,
+      'Shell',
+      'Cursor JSONL 工具调用名称'
+    );
+    assert(
+      transcriptResult.events[2].text.includes('ls -la'),
+      'Cursor JSONL 工具调用参数'
+    );
+    assertEqual(
+      transcriptResult.events[3].text,
+      '第二个问题',
+      'Cursor JSONL 第二条用户提示'
+    );
+
+    const flatSession = byId.get(flatId);
+    assert(flatSession, 'Cursor 平铺 JSONL 会话存在');
+    assertEqual(flatSession!.title, '平铺转录会话', 'Cursor 平铺转录标题');
+    const flatTranscript = await cursorAdapter.readTranscript(
+      flatSession!,
+      options,
+      200
+    );
+    assertEqual(
+      flatTranscript.events[0].text,
+      '平铺转录会话',
+      'Cursor 平铺转录用户消息'
+    );
+    assertEqual(
+      flatTranscript.events[1].text,
+      '平铺回答',
+      'Cursor 平铺转录助手消息'
+    );
+
+    // 恢复 / 新建会话命令
+    const resume = cursorAdapter.resumeCommand(
+      transcriptSession!,
+      makeOptions(undefined, 'cursor-agent', ['--force'])
+    );
+    assertEqual(
+      resume,
+      { command: 'cursor-agent', args: ['--resume', transcriptId, '--force'] },
+      'Cursor 恢复命令'
+    );
+    const resumeAgent = cursorAdapter.resumeCommand(
+      transcriptSession!,
+      makeOptions(undefined, 'agent')
+    );
+    assertEqual(resumeAgent.command, 'agent', 'Cursor 自定义恢复命令');
+    assertEqual(
+      cursorAdapter.newSessionCommand(makeOptions(), '  新会话  '),
+      { command: 'cursor-agent', args: ['新会话'] },
+      'Cursor 新会话命令'
+    );
+    assertEqual(
+      cursorAdapter.newSessionCommand(makeOptions()),
+      { command: 'cursor-agent', args: [] },
+      'Cursor 新会话无提示词'
+    );
+
+    // 删除会话
+    await cursorAdapter.deleteSession(transcriptSession!, options);
+    assert(
+      !fs.existsSync(path.dirname(transcriptFile)),
+      'Cursor 删除嵌套转录会话目录（含 subagents）'
+    );
+    await cursorAdapter.deleteSession(flatSession!, options);
+    assert(
+      !fs.existsSync(flatFile),
+      'Cursor 删除平铺转录文件'
+    );
+    if (sqliteAvailable) {
+      const one = byId.get(sessionOneId)!;
+      await cursorAdapter.deleteSession(one, options);
+      assert(
+        !fs.existsSync(path.dirname(storeOnePath)),
+        'Cursor 删除聊天存储会话目录'
+      );
+      assert(
+        !fs.existsSync(path.join(transcriptsRoot, sessionOneId)),
+        'Cursor 删除会话时清理同 ID 转录副本'
+      );
+      const remaining = await cursorAdapter.listSessions(options);
+      assertEqual(remaining.length, 1, 'Cursor 删除后剩余会话数');
+      assertEqual(remaining[0].id, sessionTwoId, 'Cursor 删除后剩余会话二');
+    }
+  } finally {
+    if (savedCursorDir === undefined) delete process.env.CURSOR_CONFIG_DIR;
+    else process.env.CURSOR_CONFIG_DIR = savedCursorDir;
+    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = savedXdg;
+    try {
+      fs.rmSync(root, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 async function testOpenCodeTransfer(): Promise<void> {
   console.log('• OpenCode 会话迁移');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cliopenmove'));
@@ -4110,6 +4790,7 @@ async function main(): Promise<void> {
     await testOtherAgentContinuations();
     await testMinimax();
     await testOpenCode();
+    await testCursor();
     await testOpenCodeTransfer();
     await testResumeHandoff();
     await scanRealData();
