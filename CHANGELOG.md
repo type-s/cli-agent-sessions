@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.7
+
+- 新增 **Grok CLI**（`grok`，xAI，由 Cursor CLI 升级统一而来）适配器，保留原 Cursor CLI 适配器以兼容遗留 `~/.cursor` 数据
+- 支持 Grok 1.x 经典会话：`~/.grok/sessions/<percent 编码 cwd>/<会话ID>/` 下的 `summary.json` 与 `chat_history.jsonl`（`system` / `user` / `reasoning` / `assistant` 含 `tool_calls` / `tool_result`）
+  - 解析 `user` 内容块与 `<user_query>` 包装，跳过带 `synthetic_reason` 的合成记录及 `<user_info>` 等注入上下文；助手 `tool_calls[].arguments` JSON 字符串自动解析格式化；工具结果按 `tool_call_id` 关联名称并标记错误
+  - `chat_history.jsonl` 缺失或为空时回退解析 `updates.jsonl` 的 ACP 事件（`user_message_chunk`、`agent_thought_chunk`、`agent_message_chunk`、`tool_call`、`tool_call_update`）
+  - 标题：`generated_title`（`title_is_manual` → `custom`）→ `session_summary` → 首条真实用户提示 → 会话 ID；项目路径：`info.cwd` → `.cwd` sidecar → `<user_info>` 的 `Workspace Path:` → 解码 percent 编码目录名；过滤 `session_kind` 以 `subagent` 开头的会话
+- 支持 Grok 2.0 agent-host 会话（`~/.grok/agent-host{,-daemon}/sessions/<会话ID>/`，SQLite `ItemTable` + `cursorDiskKV` 内容寻址 Blob）
+  - 按 `meta.json` / `ItemTable['agentHost:sessionManifest']` 的 `latestRootBlobIdHex` 读取 protobuf 根 Blob，按 field 1 的消息 Blob 哈希顺序还原对话（缺失时回退按 `cursorDiskKV` 写入顺序）
+  - 支持 `meta.json`（`sessionId` / `origin` / `createdAtMs` / `updatedAtMs` / `title` / `isArchived` / `workspacePaths` / `latestRootBlobIdHex`）、`grok-manual-title` 与 `grok-last-active-at`；隐藏归档会话与空根 Blob 会话
+  - 通过 `subagents/*.jsonl` 转录与 `data.sqlite` 的 `subagentChild` 记录识别并隐藏子代理会话
+- 支持 `~/.grok/agent-host{,-daemon}/projects/*/agent-transcripts/<会话ID>/<会话ID>.jsonl`（含平铺布局）作为无 SQLite 存储会话的回退转录；同一会话只显示一次（取较新副本，存储优先）
+- 支持配置入口 `~/.grok/config.toml`、`~/.grok/sandbox.toml` 及项目 `.grok/config.toml`、`.grok/sandbox.toml`；支持 `GROK_HOME`、`cliAgents.grok.dataDir` 覆盖与默认 `~/.grok`
+- 支持 `grok --resume <会话ID>` 恢复与 `grok [提示词]` 新建会话；删除会话时清理经典会话目录、agent-host 会话目录及同 ID 转录副本（含 `subagents/`）；文件监听覆盖 1.x 与 2.0 存储及转录
+- 新增 `cliAgents.grok.binaryPath`、`cliAgents.grok.dataDir`、`cliAgents.grok.extraArgs` 设置及中英文说明
+- 补充 Grok 1.x（`chat_history` 与 `updates` 回退）、2.0 agent-host 存储与 JSONL 转录、过滤/去重、命令构造与删除的自检用例，README、中英文文案同步更新
+
 ## 0.5.6
 
 - 新增 **Cursor CLI**（`cursor-agent`）适配器

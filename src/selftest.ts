@@ -16,6 +16,7 @@ import {
   cursorAdapter,
   decodeCursorProjectDir,
 } from './agents/cursor';
+import { grokAdapter } from './agents/grok';
 import { kimiAdapter } from './agents/kimi';
 import { openclaudeAdapter } from './agents/openclaude';
 import { opencodeAdapter } from './agents/opencode';
@@ -4001,6 +4002,764 @@ async function testCursor(): Promise<void> {
   }
 }
 
+async function testGrok(): Promise<void> {
+  console.log('• Grok CLI 适配器');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cligrok'));
+  const savedGrokHome = process.env.GROK_HOME;
+  delete process.env.GROK_HOME;
+  try {
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'projects', 'grok-demo');
+    fs.mkdirSync(project, { recursive: true });
+    const grokRoot = path.join(home, '.grok');
+    const makeOptions = (
+      dataDirOverride?: string,
+      binaryPath = 'grok',
+      extraArgs: string[] = []
+    ): AgentOptions => ({
+      homeDir: home,
+      platform: process.platform,
+      binaryPath,
+      extraArgs,
+      dataDirOverride,
+      maxSessionsPerProject: 50,
+    });
+    const writeJson = (file: string, value: unknown): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(value), 'utf8');
+    };
+    const writeText = (file: string, value: string): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, value, 'utf8');
+    };
+    const blobId = (data: Buffer): string =>
+      crypto.createHash('sha256').update(data).digest('hex');
+
+    // 数据目录与配置入口
+    fs.mkdirSync(grokRoot, { recursive: true });
+    writeText(
+      path.join(grokRoot, 'config.toml'),
+      '[models]\ndefault = "grok-build"\n'
+    );
+    writeText(
+      path.join(project, '.grok', 'config.toml'),
+      '[permission]\n'
+    );
+    const options = makeOptions();
+    const status = await grokAdapter.detect(options);
+    assertEqual(status.dataDir, grokRoot, 'Grok 默认数据目录 ~/.grok');
+    assertEqual(status.dataExists, true, 'Grok 数据目录存在判定');
+    process.env.GROK_HOME = path.join(root, 'custom-grok');
+    assertEqual(
+      grokAdapter.dataDir(options),
+      path.join(root, 'custom-grok'),
+      'GROK_HOME 优先'
+    );
+    delete process.env.GROK_HOME;
+    assertEqual(
+      grokAdapter.dataDir(makeOptions(path.join(root, 'override'))),
+      path.join(root, 'override'),
+      'cliAgents.grok.dataDir 覆盖'
+    );
+    const userConfigs = await grokAdapter.listConfigFiles(options);
+    assertEqual(userConfigs.length, 2, 'Grok 用户级配置数量');
+    assertEqual(
+      userConfigs[0].path,
+      path.join(grokRoot, 'config.toml'),
+      'Grok config.toml 路径'
+    );
+    assertEqual(userConfigs[0].exists, true, 'Grok config.toml 存在');
+    assertEqual(userConfigs[1].exists, false, 'Grok sandbox.toml 未创建');
+    const projectConfigs = await grokAdapter.listConfigFiles(options, project);
+    assertEqual(projectConfigs.length, 4, 'Grok 含项目级配置数量');
+    assertEqual(
+      projectConfigs[2].path,
+      path.join(project, '.grok', 'config.toml'),
+      'Grok 项目级 config.toml 路径'
+    );
+    assertEqual(
+      projectConfigs[2].exists,
+      true,
+      'Grok 项目级 config.toml 存在'
+    );
+    assertEqual(
+      projectConfigs[3].exists,
+      false,
+      'Grok 项目级 sandbox.toml 未创建'
+    );
+
+    const baseTime = Date.UTC(2026, 5, 29, 13, 42, 28);
+
+    // ---- 1.x 经典会话：sessions/<percent-encoded-cwd>/<uuid>/ ----
+    const sessionsRoot = path.join(grokRoot, 'sessions');
+    const encodedProject = encodeURIComponent(project).replace(/\//g, '%2F');
+    const classicGroup = path.join(sessionsRoot, encodedProject);
+    const classicId = 'a0000000-0000-4000-8000-000000000001';
+    const classicDir = path.join(classicGroup, classicId);
+    writeJson(path.join(classicDir, 'summary.json'), {
+      info: { id: classicId, cwd: project },
+      generated_title: 'Grok 经典会话标题',
+      session_summary: '经典会话摘要',
+      created_at: '2026-06-29T13:42:28.471164872Z',
+      updated_at: '2026-06-29T13:42:38.962052050Z',
+      num_messages: 7,
+      num_chat_messages: 5,
+      current_model_id: 'grok-4.7',
+      chat_format_version: 1,
+      session_kind: 'headless',
+    });
+    writeJsonl(path.join(classicDir, 'chat_history.jsonl'), [
+      { type: 'system', content: 'you are grok' },
+      {
+        type: 'user',
+        synthetic_reason: 'system_reminder',
+        content: 'bootstrap reminder',
+      },
+      {
+        type: 'user',
+        content: [
+          { type: 'text', text: '<user_query>请修复 Grok 经典会话</user_query>' },
+        ],
+        prompt_index: 0,
+      },
+      {
+        type: 'reasoning',
+        summary: [{ type: 'summary_text', text: '先分析问题' }],
+        encrypted_content: 'opaque',
+        status: 'completed',
+      },
+      {
+        type: 'assistant',
+        content: '我来查看文件',
+        tool_calls: [
+          {
+            id: 'call-1',
+            name: 'Read',
+            arguments: JSON.stringify({ path: 'src/app.ts' }),
+          },
+        ],
+        model_id: 'grok-4.7',
+      },
+      { type: 'tool_result', tool_call_id: 'call-1', content: 'export const a = 1;' },
+      { type: 'assistant', content: '已完成。', model_id: 'grok-4.7' },
+    ]);
+
+    const classicSubagentId = 'a0000000-0000-4000-8000-000000000002';
+    const classicSubagentDir = path.join(classicGroup, classicSubagentId);
+    writeJson(path.join(classicSubagentDir, 'summary.json'), {
+      info: { id: classicSubagentId, cwd: project },
+      generated_title: '子代理经典会话',
+      session_kind: 'subagent',
+      created_at: '2026-06-29T13:42:28.000Z',
+      updated_at: '2026-06-29T13:42:38.000Z',
+    });
+    writeJsonl(path.join(classicSubagentDir, 'chat_history.jsonl'), [
+      {
+        type: 'user',
+        content: [{ type: 'text', text: '<user_query>子代理问题</user_query>' }],
+      },
+    ]);
+
+    const classicUpdatesId = 'a0000000-0000-4000-8000-000000000003';
+    const classicUpdatesDir = path.join(classicGroup, classicUpdatesId);
+    writeJson(path.join(classicUpdatesDir, 'summary.json'), {
+      info: { id: classicUpdatesId, cwd: project },
+      created_at: '2026-06-29T14:00:00.000Z',
+      updated_at: '2026-06-29T14:01:00.000Z',
+      session_kind: 'headless',
+    });
+    writeJsonl(path.join(classicUpdatesDir, 'updates.jsonl'), [
+      {
+        timestamp: 1,
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'user_message_chunk',
+            content: { type: 'text', text: '<user_query>回退更新日志问题</user_query>' },
+          },
+        },
+      },
+      {
+        timestamp: 2,
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'agent_thought_chunk',
+            content: { type: 'text', text: '先思考' },
+          },
+        },
+      },
+      {
+        timestamp: 3,
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: '回退回答' },
+          },
+        },
+      },
+      {
+        timestamp: 4,
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: 't1',
+            title: 'Shell',
+            rawInput: { command: 'ls' },
+          },
+        },
+      },
+      {
+        timestamp: 5,
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 't1',
+            status: 'completed',
+            content: { type: 'text', text: 'file1' },
+          },
+        },
+      },
+      {
+        timestamp: 6,
+        method: 'session/update',
+        params: { update: { sessionUpdate: 'turn_completed' } },
+      },
+    ]);
+
+    // ---- 2.0 agent-host 会话存储（session.sqlite + meta.json） ----
+    const hostRoot = path.join(grokRoot, 'agent-host');
+    const hostSessionsDir = path.join(hostRoot, 'sessions');
+    const hostId = 'b0000000-0000-4000-8000-000000000001';
+    const hostArchivedId = 'b0000000-0000-4000-8000-000000000002';
+    const hostSubagentId = 'b0000000-0000-4000-8000-000000000003';
+    const parentTranscriptId = 'c0000000-0000-4000-8000-000000000002';
+    let hostDuplicateTranscript = '';
+
+    let DatabaseSync: any;
+    try {
+      ({ DatabaseSync } = require('node:sqlite'));
+    } catch {
+      DatabaseSync = undefined;
+    }
+    const sqliteAvailable = Boolean(DatabaseSync);
+    if (!sqliteAvailable) {
+      console.log(
+        '  （当前 Node 不支持 node:sqlite，跳过 Grok agent-host SQLite 测试）'
+      );
+    } else {
+      const pbVarint = (value: number): Buffer => {
+        const bytes: number[] = [];
+        let rest = value;
+        while (rest >= 0x80) {
+          bytes.push((rest % 0x80) | 0x80);
+          rest = Math.floor(rest / 0x80);
+        }
+        bytes.push(rest);
+        return Buffer.from(bytes);
+      };
+      const pbBytesField = (field: number, payload: Buffer): Buffer =>
+        Buffer.concat([
+          pbVarint(field * 8 + 2),
+          pbVarint(payload.length),
+          payload,
+        ]);
+      const pbVarintField = (field: number, value: number): Buffer =>
+        Buffer.concat([pbVarint(field * 8), pbVarint(value)]);
+
+      const hostDir = path.join(hostSessionsDir, hostId);
+      fs.mkdirSync(hostDir, { recursive: true });
+      const dbPath = path.join(hostDir, 'session.sqlite');
+      const db = new DatabaseSync(dbPath);
+      db.exec(
+        'CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB); CREATE TABLE cursorDiskKV (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);'
+      );
+      const insertKv = (data: Buffer): string => {
+        const id = blobId(data);
+        db.prepare(
+          'INSERT OR REPLACE INTO cursorDiskKV (key, value) VALUES (?, ?)'
+        ).run(`agentKv:blob:${id}`, data);
+        return id;
+      };
+      const hostMessages = [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `<user_info>\nWorkspace Path: ${project}\n</user_info>`,
+            },
+          ],
+          createdAt: baseTime + 100,
+        },
+        {
+          role: 'user',
+          content:
+            '<timestamp>Friday, Sep 11, 2026, 11:07 AM (UTC+8)</timestamp>\n<user_query>修复 Grok 主机会话</user_query>',
+          createdAt: baseTime + 1000,
+        },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: '主机回答' },
+            { type: 'reasoning', text: '主机思考' },
+            {
+              type: 'tool-call',
+              toolCallId: 'hcall-1',
+              toolName: 'Read',
+              args: { path: 'src/main.ts' },
+            },
+          ],
+          createdAt: baseTime + 2000,
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'hcall-1',
+              toolName: 'Read',
+              result: 'export const b = 2;',
+            },
+          ],
+          createdAt: baseTime + 3000,
+        },
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: '主机完成。' }],
+          createdAt: baseTime + 4000,
+        },
+      ];
+      const digests: Buffer[] = [];
+      for (const msg of hostMessages) {
+        const data = Buffer.from(JSON.stringify(msg), 'utf8');
+        insertKv(data);
+        digests.push(crypto.createHash('sha256').update(data).digest());
+      }
+      const rootBytes = Buffer.concat([
+        ...digests.map((digest) => pbBytesField(1, digest)),
+        pbBytesField(21, pbBytesField(1, Buffer.from(project, 'utf8'))),
+        pbVarintField(26, baseTime + 5000),
+      ]);
+      const rootId = insertKv(rootBytes);
+      db.prepare(
+        'INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)'
+      ).run(
+        'agentHost:sessionManifest',
+        Buffer.from(JSON.stringify({ latestRootBlobIdHex: rootId }), 'utf8')
+      );
+      db.prepare(
+        'INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)'
+      ).run(
+        'agentHost:turnModel',
+        Buffer.from(JSON.stringify({ modelId: 'grok-4.7' }), 'utf8')
+      );
+      db.close();
+      writeJson(path.join(hostDir, 'meta.json'), {
+        schemaVersion: 1,
+        sessionId: hostId,
+        origin: 'host-native',
+        createdAtMs: baseTime + 500,
+        updatedAtMs: baseTime + 6000,
+        title: 'Grok 主机会话标题',
+        isArchived: false,
+        workspacePaths: [project],
+        latestRootBlobIdHex: rootId,
+      });
+      hostDuplicateTranscript = path.join(
+        hostRoot,
+        'projects',
+        'bucket-a',
+        'agent-transcripts',
+        hostId,
+        `${hostId}.jsonl`
+      );
+      writeJsonl(hostDuplicateTranscript, [
+        {
+          role: 'user',
+          message: {
+            content: [
+              { type: 'text', text: '<user_query>转录副本不应覆盖存储</user_query>' },
+            ],
+          },
+        },
+      ]);
+
+      const archivedDir = path.join(hostSessionsDir, hostArchivedId);
+      writeJson(path.join(archivedDir, 'meta.json'), {
+        sessionId: hostArchivedId,
+        isArchived: true,
+        title: '归档会话',
+        latestRootBlobIdHex: rootId,
+        workspacePaths: [project],
+      });
+
+      const subagentDir = path.join(hostSessionsDir, hostSubagentId);
+      writeJson(path.join(subagentDir, 'meta.json'), {
+        sessionId: hostSubagentId,
+        title: '子代理主机会话',
+        latestRootBlobIdHex: rootId,
+        workspacePaths: [project],
+      });
+      writeJsonl(
+        path.join(
+          hostRoot,
+          'projects',
+          'bucket-a',
+          'agent-transcripts',
+          parentTranscriptId,
+          'subagents',
+          `${hostSubagentId}.jsonl`
+        ),
+        [
+          {
+            role: 'user',
+            message: {
+              content: [{ type: 'text', text: '<user_query>子代理提示</user_query>' }],
+            },
+          },
+        ]
+      );
+    }
+
+    // 父会话转录（与 subagents/ 同目录）
+    const parentTranscriptFile = path.join(
+      hostRoot,
+      'projects',
+      'bucket-a',
+      'agent-transcripts',
+      parentTranscriptId,
+      `${parentTranscriptId}.jsonl`
+    );
+    writeJsonl(parentTranscriptFile, [
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>父会话转录</user_query>' }],
+        },
+      },
+      {
+        role: 'assistant',
+        message: { content: [{ type: 'text', text: '父会话回答' }] },
+      },
+    ]);
+
+    // agent-host 转录回退（无 session.sqlite）
+    const transcriptId = 'c0000000-0000-4000-8000-000000000001';
+    const transcriptFile = path.join(
+      hostRoot,
+      'projects',
+      'bucket-b',
+      'agent-transcripts',
+      transcriptId,
+      `${transcriptId}.jsonl`
+    );
+    writeJsonl(transcriptFile, [
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_info>\nrules bootstrap\n</user_info>' }],
+        },
+      },
+      {
+        role: 'user',
+        message: {
+          content: [
+            {
+              type: 'text',
+              text: '<timestamp>Friday, Sep 11, 2026, 11:07 AM (UTC+8)</timestamp>\n<user_query>Grok 转录会话</user_query>',
+            },
+          ],
+        },
+      },
+      {
+        role: 'assistant',
+        message: {
+          content: [
+            { type: 'text', text: '转录回答' },
+            { type: 'tool_use', name: 'Shell', input: { command: 'pwd' } },
+          ],
+        },
+      },
+      { type: 'turn_ended', status: 'success' },
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>第二个问题</user_query>' }],
+        },
+      },
+    ]);
+
+    // agent-host-daemon 平铺转录
+    const daemonFlatId = 'd0000000-0000-4000-8000-000000000001';
+    const daemonFlatFile = path.join(
+      grokRoot,
+      'agent-host-daemon',
+      'projects',
+      'bucket-c',
+      'agent-transcripts',
+      `${daemonFlatId}.jsonl`
+    );
+    writeJsonl(daemonFlatFile, [
+      {
+        role: 'user',
+        message: {
+          content: [{ type: 'text', text: '<user_query>守护进程转录</user_query>' }],
+        },
+      },
+      {
+        role: 'assistant',
+        message: { content: [{ type: 'text', text: '守护进程回答' }] },
+      },
+    ]);
+
+    const sessions = await grokAdapter.listSessions(options);
+    assertEqual(sessions.length, 6, 'Grok 会话数量（含去重与过滤）');
+    const byId = new Map(sessions.map((session) => [session.id, session]));
+
+    const classic = byId.get(classicId);
+    assert(classic, 'Grok 经典会话存在');
+    assertEqual(classic!.title, 'Grok 经典会话标题', 'Grok 经典标题');
+    assertEqual(classic!.titleSource, 'ai', 'Grok 经典标题来源');
+    assertEqual(classic!.projectPath, project, 'Grok 经典 summary cwd');
+    assertEqual(
+      classic!.promptCount,
+      1,
+      'Grok 经典提示词计数（跳过合成消息）'
+    );
+    assertEqual(
+      classic!.filePath,
+      path.join(classicDir, 'chat_history.jsonl'),
+      'Grok 经典会话文件路径'
+    );
+    const classicResult = await grokAdapter.readTranscript(
+      classic!,
+      options,
+      200
+    );
+    assertEqual(
+      kinds(classicResult),
+      ['user', 'thinking', 'assistant', 'tool', 'tool-result', 'assistant'],
+      'Grok 经典转录事件类型'
+    );
+    assertEqual(
+      classicResult.events[0].text,
+      '请修复 Grok 经典会话',
+      'Grok 经典用户提示'
+    );
+    assertEqual(
+      classicResult.events[1].text,
+      '先分析问题',
+      'Grok 经典思考内容'
+    );
+    assertEqual(
+      classicResult.events[2].text,
+      '我来查看文件',
+      'Grok 经典助手文本'
+    );
+    assertEqual(
+      classicResult.events[3].toolName,
+      'Read',
+      'Grok 经典工具调用名称'
+    );
+    assert(
+      classicResult.events[3].text.includes('"path": "src/app.ts"'),
+      'Grok 经典工具参数 JSON 字符串解析'
+    );
+    assertEqual(
+      classicResult.events[4].toolName,
+      'Read',
+      'Grok 经典工具结果按 id 关联名称'
+    );
+    assertEqual(
+      classicResult.events[4].text,
+      'export const a = 1;',
+      'Grok 经典工具结果内容'
+    );
+    assertEqual(classicResult.events[5].text, '已完成。', 'Grok 经典最终回答');
+
+    assert(!byId.has(classicSubagentId), 'Grok 过滤经典子代理会话');
+
+    const updatesSession = byId.get(classicUpdatesId);
+    assert(updatesSession, 'Grok updates.jsonl 回退会话存在');
+    const updatesResult = await grokAdapter.readTranscript(
+      updatesSession!,
+      options,
+      200
+    );
+    assertEqual(
+      kinds(updatesResult),
+      ['user', 'thinking', 'assistant', 'tool', 'tool-result'],
+      'Grok updates 回退转录事件类型'
+    );
+    assertEqual(
+      updatesResult.events[0].text,
+      '回退更新日志问题',
+      'Grok updates 用户提示'
+    );
+    assertEqual(updatesResult.events[2].text, '回退回答', 'Grok updates 助手文本');
+    assertEqual(
+      updatesResult.events[3].toolName,
+      'Shell',
+      'Grok updates 工具调用名称'
+    );
+    assertEqual(updatesResult.events[4].text, 'file1', 'Grok updates 工具结果');
+
+    const host = byId.get(hostId);
+    assert(host, 'Grok 主机会话存在');
+    assertEqual(host!.title, 'Grok 主机会话标题', 'Grok 主机 meta.title 标题');
+    assertEqual(host!.titleSource, 'history', 'Grok 主机标题来源');
+    assertEqual(host!.projectPath, project, 'Grok 主机 workspacePaths 项目路径');
+    assertEqual(
+      host!.filePath,
+      path.join(hostSessionsDir, hostId, 'session.sqlite'),
+      'Grok 主机会话文件路径'
+    );
+    assert(!byId.has(hostArchivedId), 'Grok 过滤归档主机会话');
+    assert(!byId.has(hostSubagentId), 'Grok 过滤子代理主机会话');
+    if (sqliteAvailable) {
+      assertEqual(
+        host!.promptCount,
+        1,
+        'Grok 主机提示词计数（过滤注入上下文）'
+      );
+      const hostResult = await grokAdapter.readTranscript(
+        host!,
+        options,
+        200
+      );
+      assertEqual(
+        kinds(hostResult),
+        ['user', 'assistant', 'thinking', 'tool', 'tool-result', 'assistant'],
+        'Grok 主机存储转录事件类型'
+      );
+      assertEqual(hostResult.events[0].text, '修复 Grok 主机会话', 'Grok 主机用户提示');
+      assertEqual(hostResult.events[1].text, '主机回答', 'Grok 主机助手文本');
+      assertEqual(hostResult.events[2].text, '主机思考', 'Grok 主机思考内容');
+      assertEqual(hostResult.events[3].toolName, 'Read', 'Grok 主机工具调用名称');
+      assert(
+        hostResult.events[3].text.includes('"path": "src/main.ts"'),
+        'Grok 主机工具调用参数'
+      );
+      assertEqual(
+        hostResult.events[4].text,
+        'export const b = 2;',
+        'Grok 主机工具结果内容'
+      );
+      assertEqual(hostResult.events[5].text, '主机完成。', 'Grok 主机最终回答');
+      assertEqual(hostResult.total, 6, 'Grok 主机转录总数');
+    }
+
+    const parentSession = byId.get(parentTranscriptId);
+    assert(parentSession, 'Grok 父会话转录存在');
+    assertEqual(parentSession!.title, '父会话转录', 'Grok 父会话转录标题');
+    const parentResult = await grokAdapter.readTranscript(
+      parentSession!,
+      options,
+      200
+    );
+    assertEqual(kinds(parentResult), ['user', 'assistant'], 'Grok 父会话转录事件');
+    assertEqual(parentResult.events[0].text, '父会话转录', 'Grok 父会话用户消息');
+
+    const transcriptSession = byId.get(transcriptId);
+    assert(transcriptSession, 'Grok 转录回退会话存在');
+    assertEqual(transcriptSession!.title, 'Grok 转录会话', 'Grok 转录回退标题');
+    assertEqual(transcriptSession!.titleSource, 'prompt', 'Grok 转录回退标题来源');
+    assertEqual(transcriptSession!.promptCount, 2, 'Grok 转录提示词计数');
+    assertEqual(transcriptSession!.filePath, transcriptFile, 'Grok 转录文件路径');
+    const transcriptResult = await grokAdapter.readTranscript(
+      transcriptSession!,
+      options,
+      200
+    );
+    assertEqual(
+      kinds(transcriptResult),
+      ['user', 'assistant', 'tool', 'user'],
+      'Grok 转录事件类型'
+    );
+    assertEqual(transcriptResult.events[0].text, 'Grok 转录会话', 'Grok 转录首条用户提示');
+    assertEqual(transcriptResult.events[1].text, '转录回答', 'Grok 转录助手文本');
+    assertEqual(
+      transcriptResult.events[2].toolName,
+      'Shell',
+      'Grok 转录工具调用名称'
+    );
+    assertEqual(transcriptResult.events[3].text, '第二个问题', 'Grok 转录第二条用户提示');
+
+    const daemonSession = byId.get(daemonFlatId);
+    assert(daemonSession, 'Grok agent-host-daemon 平铺转录会话存在');
+    assertEqual(daemonSession!.title, '守护进程转录', 'Grok 守护进程转录标题');
+    const daemonResult = await grokAdapter.readTranscript(
+      daemonSession!,
+      options,
+      200
+    );
+    assertEqual(daemonResult.events[1].text, '守护进程回答', 'Grok 守护进程转录回答');
+
+    // 恢复 / 新建会话命令
+    const resume = grokAdapter.resumeCommand(
+      host!,
+      makeOptions(undefined, 'grok', ['--always-approve'])
+    );
+    assertEqual(
+      resume,
+      { command: 'grok', args: ['--resume', hostId, '--always-approve'] },
+      'Grok 恢复命令'
+    );
+    assertEqual(
+      grokAdapter.resumeCommand(host!, makeOptions(undefined, 'grok-build')).command,
+      'grok-build',
+      'Grok 自定义恢复命令'
+    );
+    assertEqual(
+      grokAdapter.newSessionCommand(makeOptions(), '  新会话  '),
+      { command: 'grok', args: ['新会话'] },
+      'Grok 新会话命令'
+    );
+    assertEqual(
+      grokAdapter.newSessionCommand(makeOptions()),
+      { command: 'grok', args: [] },
+      'Grok 新会话无提示词'
+    );
+
+    // 删除会话
+    await grokAdapter.deleteSession(transcriptSession!, options);
+    assert(!fs.existsSync(path.dirname(transcriptFile)), 'Grok 删除 agent-host 转录会话目录');
+    await grokAdapter.deleteSession(classic!, options);
+    assert(!fs.existsSync(classicDir), 'Grok 删除经典会话目录');
+    await grokAdapter.deleteSession(host!, options);
+    assert(!fs.existsSync(path.join(hostSessionsDir, hostId)), 'Grok 删除主机会话目录');
+    if (sqliteAvailable) {
+      assert(
+        !fs.existsSync(path.dirname(hostDuplicateTranscript)),
+        'Grok 删除会话时清理同 ID 转录副本'
+      );
+    }
+    const remaining = await grokAdapter.listSessions(options);
+    assertEqual(remaining.length, 3, 'Grok 删除后剩余会话数');
+    assert(
+      !remaining.some(
+        (session) =>
+          session.id === transcriptId ||
+          session.id === classicId ||
+          session.id === hostId
+      ),
+      'Grok 删除后不再列出已删除会话'
+    );
+  } finally {
+    if (savedGrokHome === undefined) delete process.env.GROK_HOME;
+    else process.env.GROK_HOME = savedGrokHome;
+    try {
+      fs.rmSync(root, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 async function testOpenCodeTransfer(): Promise<void> {
   console.log('• OpenCode 会话迁移');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cliopenmove'));
@@ -4791,6 +5550,7 @@ async function main(): Promise<void> {
     await testMinimax();
     await testOpenCode();
     await testCursor();
+    await testGrok();
     await testOpenCodeTransfer();
     await testResumeHandoff();
     await scanRealData();

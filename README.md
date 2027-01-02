@@ -2,7 +2,7 @@
 
 **Session manager for the CLI agents you already use**
 
-Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
+Browse Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE conversations from the VS Code sidebar and get back to any of them in one click: open the project folder, start an integrated terminal in the right directory, and run the agent's native resume command — no copying IDs, no digging through JSONL files.
 
 **English** · [简体中文](#简体中文)
 
@@ -41,7 +41,7 @@ Agent CLIs are great at what they do, but their history is scattered across hidd
 - **Portable project archives** — export a project's Claude Code history to a ZIP and import it on another machine, rewriting project paths, session IDs and history entries automatically.
 - **Transcript viewer** — a readable timeline of user/assistant messages, thinking, tool calls and tool results, with Markdown rendering and collapsible details.
 - **Search everything** — fuzzy search across titles, project paths and session IDs; resume, view, or open the folder directly from a result.
-- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE; only agents with a local config/data directory are shown.
+- **Multi-agent by design** — adapters for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE; only agents with a local config/data directory are shown.
 - **Mixed history in one tree** — each agent gets its own branch, but search, transcript viewing, project opening and resume work the same way across all of them.
 - **Local and private** — no HTTP server, no telemetry, no network requests.
 - **Always fresh** — file watchers refresh the tree when sessions change.
@@ -87,6 +87,7 @@ Session move/copy currently supports **Claude Code** and **OpenCode**. Project Z
 | Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <id>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<id>` |
 | Cursor CLI | Anysphere (Cursor) | `~/.cursor/chats` + `~/.cursor/projects` | `cursor-agent --resume <id>` |
+| Grok CLI | xAI | `~/.grok/sessions` + `~/.grok/agent-host` | `grok --resume <id>` |
 | OpenClaude CLI | Community | `~/.openclaude/projects` | `openclaude --resume <id>` |
 | OpenCode | OpenCode | `~/.local/share/opencode/opencode.db` or `storage/` | `opencode --session <id>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <id>` |
@@ -107,6 +108,7 @@ Session move/copy currently supports **Claude Code** and **OpenCode**. Project Z
 | **Merged continuations** | Claude Code may continue one conversation in a new session file and mark the old file with `continued-in`. Codex/TRAE can fork a copied session with `session_meta.forked_from_id`, and TRAE may split a resumed session across `rollout-*-<session-id>_<turn-id>.jsonl` segments. Linked chains merge into the latest entry, labeled `Merged N segments`; resume uses the latest ID. Explicit Kimi/Copilot forks remain separate and are labeled `Fork`. | Automatic; the tree tooltip and transcript header list the older session IDs or fork source. |
 | **OpenCode storage** | Reads OpenCode v2 SQLite (`session_v2` / `session_message` / `session_part`), v1 SQLite (`session` / `message` / `part`) and the legacy `storage/**/*.json` file store. Renders user text and files, assistant text, reasoning, tool calls/results (including errors), shell messages and compaction summaries; subagent child sessions are hidden and v2 forks are labeled `Fork`. | Automatic. |
 | **Cursor storage** | Reads Cursor CLI chat stores (`~/.cursor/chats/<workspace-hash>/<id>/store.db`, SQLite `blobs` + `meta`) with message order from the protobuf root blob (falling back to blob write order), plus `~/.cursor/projects/<project>/agent-transcripts/<id>/<id>.jsonl` transcripts for sessions without a store. Shows user queries (stripping `<user_query>` wrappers and injected context), assistant text, reasoning, tool calls and tool results; subagent and empty chats are hidden. | Automatic. |
+| **Grok storage** | Reads Grok CLI 1.x sessions (`~/.grok/sessions/<percent-encoded-cwd>/<id>/`: `summary.json` + `chat_history.jsonl`, with `updates.jsonl` fallback) and Grok 2.0 agent-host sessions (`~/.grok/agent-host{,-daemon}/sessions/<id>/`: `meta.json` + `session.sqlite` content-addressed blobs ordered by the protobuf root, plus `projects/*/agent-transcripts/**/*.jsonl` transcripts for sessions without a store). Shows user queries, assistant text, reasoning, tool calls and tool results; subagent, archived and empty sessions are hidden. | Automatic. |
 | **Auto-close on exit** | Closes the agent terminal when the CLI process exits, so the editor area stays tidy after `/exit` or Ctrl+C. | Setting `cliAgents.terminal.closeOnAgentExit` (on by default). |
 | **Terminal placement** | Default: active editor group (no automatic split). Alternatives: right-side editor split or bottom integrated terminal panel. | Setting `cliAgents.terminal.openLocation`. |
 | **Launch a new session** | Starts a new conversation for the chosen agent in the current or another project, with an optional initial prompt. | **+** on an agent/project, or the new-session command. |
@@ -119,18 +121,18 @@ Session move/copy currently supports **Claude Code** and **OpenCode**. Project Z
 
 ### Agent support matrix
 
-| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | Cursor CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Move / copy session | ✓ | — | — | — | — | — | ✓ | — | — | — | — |
-| ZIP export / import | ✓ | — | — | — | — | — | — | — | — | — | — |
-| SQLite storage/index | — | ✓ | — | — | ✓ | — | ✓ | — | — | ✓ | — |
+| Capability | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | Cursor CLI | Grok CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Browse history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Resume in terminal | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| New session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Transcript viewer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Search / workspace pin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Config shortcuts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Move / copy session | ✓ | — | — | — | — | — | — | ✓ | — | — | — | — |
+| ZIP export / import | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| SQLite storage/index | — | ✓ | — | — | ✓ | ✓ | — | ✓ | — | — | ✓ | — |
 
 ### Agent-by-agent guide
 
@@ -209,6 +211,24 @@ Cursor's terminal coding agent (`cursor-agent`, also installed as `agent`). The 
 - **Config:** `~/.cursor/cli-config.json`, `~/.cursor/mcp.json`; project `.cursor/cli.json`, `.cursor/mcp.json`
 - **Environment:** `CURSOR_CONFIG_DIR` and `XDG_CONFIG_HOME` (`$XDG_CONFIG_HOME/cursor`) are honored; `cliAgents.cursor.dataDir` overrides the Cursor CLI root (default `~/.cursor`, containing `chats/` and `projects/`). `cliAgents.cursor.binaryPath` defaults to `cursor-agent`; set it to `agent` if you only have the unified `agent` command.
 - **Limitation:** legacy `.txt` / `.json` Cursor transcripts are not read, and transcript-only sessions have no tool results or thinking.
+
+#### Grok CLI (xAI)
+
+xAI's terminal coding agent (`grok`, formerly the unified successor of Cursor CLI and Grok CLI). Grok has two on-disk layouts: 1.x sessions under `~/.grok/sessions`, and 2.0 "agent-host" sessions under `~/.grok/agent-host{,-daemon}/sessions/<id>/` backed by a content-addressed SQLite store. The adapter reads both, merges them by session ID, and falls back to `agent-host` JSONL transcripts for sessions without a SQLite store.
+
+- **Good for:** Grok CLI users who want session history, readable tool timelines and one-click resume by session ID, including data written before and after the 2.0 agent-host migration.
+- **1.x history:** `~/.grok/sessions/<percent-encoded-cwd>/<session-id>/` with `summary.json` (`info.id`, `info.cwd`, `generated_title`, `session_summary`, `created_at`, `updated_at`, `session_kind`, …) and `chat_history.jsonl` (`system` / `user` / `reasoning` / `assistant` / `tool_result`); `updates.jsonl` is used as a transcript fallback when `chat_history.jsonl` is absent or empty
+- **2.0 agent-host history:** `~/.grok/agent-host{,-daemon}/sessions/<session-id>/` with `meta.json` (`sessionId`, `origin`, `createdAtMs`, `updatedAtMs`, `title`, `isArchived`, `workspacePaths`, `latestRootBlobIdHex`) and `session.sqlite` (tables `ItemTable` + `cursorDiskKV`; blobs are stored at `agentKv:blob:<sha256>`). Message order comes from the protobuf root blob (`latestRootBlobIdHex`, field 1 = ordered message blob hashes), falling back to blob write order; manifests are also read from `ItemTable['agentHost:sessionManifest']`
+- **Transcripts:** `~/.grok/agent-host{,-daemon}/projects/<project>/agent-transcripts/<session-id>/<session-id>.jsonl` (flat `<session-id>.jsonl` is also scanned) for sessions without a SQLite store; `subagents/` transcript files are never listed as separate sessions
+- **Titles:** 1.x `generated_title` (manual rename keeps `title_is_manual`) → `session_summary` → first real user prompt; 2.0 `grok-manual-title` → `meta.json` `title` → first real user prompt → short session ID
+- **Project path:** 1.x `summary.json` `info.cwd` → `.cwd` sidecar → `<user_info>` `Workspace Path:` → decoded percent-encoded folder name; 2.0 `meta.json` `workspacePaths[0]` → root blob cwd / `file://` workspace URI → `<user_info>` `Workspace Path:` (transcript-only sessions without a recorded path appear under Unknown project)
+- **Transcript:** user text inside `<user_query>` (synthetic `synthetic_reason` records and injected `<user_info>`, `<system_reminder>`, `<attached_files>`, `[Previous conversation summary]`, … wrappers are skipped), assistant text, reasoning (`reasoning.summary` / AI SDK `reasoning` blocks), tool calls and tool results paired by call ID (`arguments` stored as a JSON string in `chat_history`) or `toolCallId` (agent-host blobs); `updates.jsonl` chunks (`user_message_chunk`, `agent_thought_chunk`, `agent_message_chunk`, `tool_call`, `tool_call_update`) rebuild the transcript when `chat_history.jsonl` is unavailable
+- **Filtering and de-duplication:** 1.x `session_kind` starting with `subagent` is skipped; 2.0 sessions marked `isArchived: true`, empty sessions (empty root hash), and subagent sessions (linked via `subagents/*.jsonl` transcripts or `agent-host/data.sqlite` `subagentChild` records) are hidden. A session present in several layouts is listed once (newest copy wins; store preferred over transcript)
+- **Resume:** `grok --resume <session-id>`
+- **New session:** `grok [prompt]`
+- **Config:** `~/.grok/config.toml`, `~/.grok/sandbox.toml`; project `.grok/config.toml`, `.grok/sandbox.toml`
+- **Environment:** `GROK_HOME` is honored (default `~/.grok`); `cliAgents.grok.dataDir` overrides the Grok home directory (containing `sessions/`, `agent-host/` and `config.toml`); `cliAgents.grok.binaryPath` defaults to `grok`.
+- **Limitation:** 2.0 `session.sqlite` parsing requires `node:sqlite`; without it, 2.0 sessions are still listed from `meta.json` and transcripts fall back to `agent-transcripts` JSONL when present. Subagent detection for 2.0 relies on transcript and `data.sqlite` heuristics; Grok's closed protobuf/SQLite layout may change with CLI releases.
 
 #### OpenClaude CLI
 
@@ -309,7 +329,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **From a VSIX**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.6.vsix
+code --install-extension cli-agent-sessions-0.5.7.vsix
 ```
 
 **From source**
@@ -317,7 +337,7 @@ code --install-extension cli-agent-sessions-0.5.6.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.6.vsix
+code --install-extension cli-agent-sessions-0.5.7.vsix
 ```
 
 ### Quick start
@@ -414,6 +434,9 @@ Example keybinding:
 | `cliAgents.cursor.binaryPath` | `cursor-agent` | Cursor CLI command or absolute executable path (the unified installer also provides `agent`) |
 | `cliAgents.cursor.dataDir` | `""` | Override the Cursor CLI data directory (default `~/.cursor`, or `$CURSOR_CONFIG_DIR`, or `$XDG_CONFIG_HOME/cursor`; contains `chats/` and `projects/`) |
 | `cliAgents.cursor.extraArgs` | `[]` | Extra args when resuming/starting Cursor CLI |
+| `cliAgents.grok.binaryPath` | `grok` | Grok CLI command or absolute executable path |
+| `cliAgents.grok.dataDir` | `""` | Override the Grok home directory (default `~/.grok`, or `$GROK_HOME`; contains `sessions/`, `agent-host/` and `config.toml`) |
+| `cliAgents.grok.extraArgs` | `[]` | Extra args when resuming/starting Grok CLI |
 | `cliAgents.maxSessionsPerProject` | `50` | Sessions shown per project; search always covers everything |
 | `cliAgents.workspace.autoExpand` | `true` | Pin and auto-expand the current workspace's session history |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | `newWindow` or `currentWindow` for the primary open-folder command |
@@ -442,9 +465,10 @@ Example keybinding:
 - Reading Codex's `state_*.sqlite` requires the extension host runtime to expose `node:sqlite`; otherwise the extension falls back to rollout JSONL scanning.
 - Reading OpenCode's SQLite store also requires `node:sqlite`; when it is unavailable, only the legacy JSON `storage/` data can be listed. OpenCode v1 forks do not record a parent session ID, so they cannot be linked automatically.
 - Reading Cursor CLI's chat store (`store.db`) also requires `node:sqlite`; without it only `~/.cursor/projects/**/agent-transcripts/**/*.jsonl` transcripts are listed. Transcript-only Cursor sessions have no tool results or thinking, and their project path is decoded from the encoded folder name when no `Workspace Path` is recorded. Legacy `.txt` / `.json` Cursor transcripts are not read, and Cursor's private blob format can change with CLI releases.
+- Reading Grok CLI 2.0 agent-host stores (`session.sqlite`) also requires `node:sqlite`; without it, 2.0 sessions are listed from `meta.json` and read from `agent-transcripts` JSONL when present. Grok 1.x `chat_history.jsonl` has no per-message timestamps. Grok 2.0 subagent detection relies on `subagents/*.jsonl` transcripts and `data.sqlite` heuristics, and both Grok layouts are evolving internal formats that may need adapter updates after CLI releases.
 - If Codex holds the database lock during deletion, the `threads` row may remain; the rollout file is still removed.
 - Very large transcripts are streamed and capped at the most recent `cliAgents.transcript.maxEvents` events.
-- Antigravity, Copilot, Cursor CLI, Kimi Code, OpenCode and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
+- Antigravity, Copilot, Cursor CLI, Grok CLI, Kimi Code, OpenCode and TRAE file formats are actively evolving. The readers accept both current and common legacy shapes, but a future CLI release may require an adapter update.
 - MiniMax Code's local session format is not officially documented; the adapter targets the current v2 SQLite catalog and `messages.jsonl` layout and may need updates if that layout changes.
 - TRAE compressed `.jsonl.zst` rollouts are not decoded by the extension; the session can still be resumed in the terminal.
 - After you move a Claude project folder and rename its encoded project directory manually, the extension prefers whichever recorded path actually exists, so a normal refresh picks up the new location. If the path contains hyphens, decoding from the directory name is still ambiguous; the extension asks for a working directory before resuming when no recorded path exists.
@@ -509,7 +533,7 @@ Agent CLI 很好用，但历史会话散落在隐藏的 JSONL 文件和各项目
 - **项目归档导入导出**：把项目下的 Claude Code 历史导出为 ZIP，在另一台机器导入时自动改写项目路径、会话 ID 与历史索引
 - **会话详情**：用户/助手消息、思考过程、工具调用与工具结果的时间线，Markdown 渲染，可折叠
 - **全文搜索**：按标题、项目路径、会话 ID 搜索；结果中可直接恢复、查看或打开目录
-- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、Cursor CLI、OpenClaude、OpenCode、Qoder、Kimi Code、MiniMax Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
+- **多 Agent 架构**：内置 Claude Code、Codex CLI、Antigravity CLI、GitHub Copilot CLI、Cursor CLI、Grok CLI、OpenClaude、OpenCode、Qoder、Kimi Code、MiniMax Code、TRAE 适配器；本机没有配置/数据目录的 Agent 不会显示
 - **统一混合视图**：不同 Agent 各自成组，搜索、查看转录、打开目录和恢复会话的操作方式一致
 - **本地隐私**：无 HTTP 服务、无遥测、无网络请求
 - **自动刷新**：监听会话文件变化，树视图自动更新
@@ -555,6 +579,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | Antigravity CLI | Google | `~/.gemini/antigravity-cli` | `agy --conversation <会话ID>` |
 | GitHub Copilot CLI | GitHub | `~/.copilot/session-state` | `copilot --resume=<会话ID>` |
 | Cursor CLI | Anysphere（Cursor） | `~/.cursor/chats` + `~/.cursor/projects` | `cursor-agent --resume <会话ID>` |
+| Grok CLI | xAI | `~/.grok/sessions` + `~/.grok/agent-host` | `grok --resume <会话ID>` |
 | OpenClaude CLI | 社区 | `~/.openclaude/projects` | `openclaude --resume <会话ID>` |
 | OpenCode | OpenCode | `~/.local/share/opencode/opencode.db` 或 `storage/` | `opencode --session <会话ID>` |
 | Qoder CLI | Alibaba | `~/.qoder/projects` | `qoder -r <会话ID>` |
@@ -575,6 +600,7 @@ Antigravity CLI                          已安装 · 2 个会话
 | **续接会话合并** | Claude Code 可能把同一对话续接到新的会话文件并写入 `continued-in`；Codex/TRAE 可能通过 `session_meta.forked_from_id` 生成复制式分支，TRAE 恢复会话还可能拆成 `rollout-*-<会话ID>_<轮次ID>.jsonl` 分段。关联链会合并为最新一条记录，标记「已合并 N 段」，恢复使用最新 ID；Kimi/Copilot 的显式 fork 保持独立并标记「分支」。 | 自动识别；会话树提示和转录页会列出被合并的旧会话 ID 或分支来源。 |
 | **OpenCode 存储** | 读取 OpenCode v2 SQLite（`session_v2` / `session_message` / `session_part`）、v1 SQLite（`session` / `message` / `part`）以及旧版 `storage/**/*.json` 文件存储。展示用户文本与附件、助手文本、思考过程、工具调用与结果（含错误）、shell 消息和压缩摘要；默认隐藏 `parent_id` 子代理会话，v2 fork 会标记「分支」。 | 自动生效。 |
 | **Cursor 存储** | 读取 Cursor CLI 聊天存储（`~/.cursor/chats/<工作区哈希>/<会话ID>/store.db`，SQLite 的 `blobs` + `meta`），按根 Blob（protobuf）中的消息顺序还原对话，缺失时回退到 Blob 写入顺序；没有聊天存储的会话读取 `~/.cursor/projects/<项目>/agent-transcripts/<会话ID>/<会话ID>.jsonl` 转录。展示用户提示（剥离 `<user_query>` 包装与注入上下文）、助手文本、思考过程、工具调用和工具结果；子代理与空会话会被隐藏。 | 自动生效。 |
+| **Grok 存储** | 读取 Grok CLI 1.x 会话（`~/.grok/sessions/<percent 编码 cwd>/<会话ID>/`：`summary.json` + `chat_history.jsonl`，缺失时回退 `updates.jsonl`）与 Grok 2.0 agent-host 会话（`~/.grok/agent-host{,-daemon}/sessions/<会话ID>/`：`meta.json` + `session.sqlite`，按根 Blob（protobuf）中的消息顺序解析内容寻址 Blob，另扫描 `projects/*/agent-transcripts/**/*.jsonl` 作为无 SQLite 会话的回退转录）。展示用户提示、助手文本、思考过程、工具调用和工具结果；子代理、归档与空会话会被隐藏。 | 自动生效。 |
 | **退出自动关闭** | Agent 进程退出后自动关闭对应终端，`/exit` 或 Ctrl+C 后不留下空终端。 | 设置 `cliAgents.terminal.closeOnAgentExit`（默认开启）。 |
 | **终端位置** | 默认当前编辑器组（不自动分栏）；可选右侧编辑器分栏或底部集成终端面板。 | 设置 `cliAgents.terminal.openLocation`。 |
 | **启动新会话** | 为指定 Agent 在当前或其他项目启动新对话，可填写可选的初始提示词。 | Agent/项目节点的 **+**，或新会话命令。 |
@@ -587,18 +613,18 @@ Antigravity CLI                          已安装 · 2 个会话
 
 ### Agent 能力矩阵
 
-| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | Cursor CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 移动 / 复制会话 | ✓ | — | — | — | — | — | ✓ | — | — | — | — |
-| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — | — | — | — |
-| SQLite 存储/索引 | — | ✓ | — | — | ✓ | — | ✓ | — | — | ✓ | — |
+| 能力 | Claude Code | Codex CLI | Antigravity CLI | Copilot CLI | Cursor CLI | Grok CLI | OpenClaude | OpenCode | Qoder CLI | Kimi Code | MiniMax Code | TRAE CLI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 浏览历史 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 终端恢复 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 新建会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 转录查看 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 搜索 / 工作区置顶 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 配置快捷入口 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 删除会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 移动 / 复制会话 | ✓ | — | — | — | — | — | — | ✓ | — | — | — | — |
+| ZIP 导入 / 导出 | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| SQLite 存储/索引 | — | ✓ | — | — | ✓ | ✓ | — | ✓ | — | — | ✓ | — |
 
 ### 各 Agent 详细介绍
 
@@ -677,6 +703,24 @@ Cursor 的终端编码 Agent（`cursor-agent`，安装脚本同时提供 `agent`
 - **配置：** `~/.cursor/cli-config.json`、`~/.cursor/mcp.json`；项目 `.cursor/cli.json`、`.cursor/mcp.json`
 - **环境变量：** 支持 `CURSOR_CONFIG_DIR` 与 `XDG_CONFIG_HOME`（`$XDG_CONFIG_HOME/cursor`）；`cliAgents.cursor.dataDir` 可覆盖 Cursor CLI 根目录（默认 `~/.cursor`，其下包含 `chats/` 与 `projects/`）。`cliAgents.cursor.binaryPath` 默认 `cursor-agent`；如果本机只有统一命令 `agent`，可改为 `agent`。
 - **限制：** 不读取旧版 `.txt` / `.json` 转录；仅转录会话没有工具结果与思考内容。
+
+#### Grok CLI（xAI）
+
+xAI 的终端编码 Agent（`grok`，由 Cursor CLI 与 Grok CLI 统一升级而来）。Grok 有两套磁盘布局：1.x 的 `~/.grok/sessions` 与 2.0 的 “agent-host” 存储 `~/.grok/agent-host{,-daemon}/sessions/<会话ID>/`（内容寻址的 SQLite）。适配器同时读取两者并按会话 ID 去重合并，没有 SQLite 存储的会话回退到 `agent-host` 下的 JSONL 转录。
+
+- **适合：** 希望在同一个侧边栏查看 Grok 1.x 与 2.0 会话、查看可读的工具时间线并按会话 ID 一键恢复的用户。
+- **1.x 会话：** `~/.grok/sessions/<percent 编码 cwd>/<会话ID>/`，含 `summary.json`（`info.id`、`info.cwd`、`generated_title`、`session_summary`、`created_at`、`updated_at`、`session_kind` 等）与 `chat_history.jsonl`（`system` / `user` / `reasoning` / `assistant` / `tool_result`）；`chat_history.jsonl` 缺失或为空时回退解析 `updates.jsonl`
+- **2.0 agent-host 会话：** `~/.grok/agent-host{,-daemon}/sessions/<会话ID>/`，含 `meta.json`（`sessionId`、`origin`、`createdAtMs`、`updatedAtMs`、`title`、`isArchived`、`workspacePaths`、`latestRootBlobIdHex`）与 `session.sqlite`（表 `ItemTable` + `cursorDiskKV`，Blob 以 `agentKv:blob:<sha256>` 存放）。消息顺序取自根 Blob（`latestRootBlobIdHex`，protobuf field 1 为消息 Blob 哈希列表），缺失时回退按 Blob 写入顺序；manifest 也可从 `ItemTable['agentHost:sessionManifest']` 读取
+- **回退转录：** `~/.grok/agent-host{,-daemon}/projects/<项目>/agent-transcripts/<会话ID>/<会话ID>.jsonl`（平铺 `<会话ID>.jsonl` 也会扫描）用于没有 SQLite 存储的会话；`subagents/` 下的子代理转录不作为独立会话
+- **标题：** 1.x `generated_title`（手动重命名时 `title_is_manual`）→ `session_summary` → 首条真实用户提示；2.0 `grok-manual-title` → `meta.json` 的 `title` → 首条真实用户提示 → 会话 ID 前缀
+- **项目路径：** 1.x `summary.json` 的 `info.cwd` → `.cwd` sidecar → `<user_info>` 中的 `Workspace Path:` → 解码 percent 编码的目录名；2.0 `meta.json` 的 `workspacePaths[0]` → 根 Blob cwd / `file://` 工作区 URI → `<user_info>` 的 `Workspace Path:`（仅转录且没有记录路径的会话归入「未知项目」）
+- **转录：** `<user_query>` 中的用户输入（跳过带 `synthetic_reason` 的合成记录以及 `<user_info>`、`<system_reminder>`、`<attached_files>`、`[Previous conversation summary]` 等注入包装）、助手文本、思考过程（`reasoning.summary` / AI SDK `reasoning` 块）、按调用 ID 关联的工具调用与工具结果（`chat_history` 中 `arguments` 为 JSON 字符串，agent-host Blob 使用 `toolCallId`）；`chat_history.jsonl` 不可用时由 `updates.jsonl` 的分片事件（`user_message_chunk`、`agent_thought_chunk`、`agent_message_chunk`、`tool_call`、`tool_call_update`）重建转录
+- **过滤与去重：** 跳过 1.x `session_kind` 以 `subagent` 开头的会话；隐藏 2.0 中 `isArchived: true`、空会话（空根 Blob 哈希）以及子代理会话（通过 `subagents/*.jsonl` 转录或 `agent-host/data.sqlite` 的 `subagentChild` 记录识别）。同一会话出现在多种布局时只显示一次（取较新副本，存储优先于转录）
+- **恢复：** `grok --resume <会话ID>`
+- **新建会话：** `grok [提示词]`
+- **配置：** `~/.grok/config.toml`、`~/.grok/sandbox.toml`；项目 `.grok/config.toml`、`.grok/sandbox.toml`
+- **环境变量：** 支持 `GROK_HOME`（默认 `~/.grok`）；`cliAgents.grok.dataDir` 可覆盖 Grok 主目录（其下包含 `sessions/`、`agent-host/` 与 `config.toml`）；`cliAgents.grok.binaryPath` 默认 `grok`。
+- **限制：** 解析 2.0 `session.sqlite` 依赖 `node:sqlite`；不可用时仍会从 `meta.json` 列出 2.0 会话，并在存在 `agent-transcripts` JSONL 时回退读取。2.0 子代理识别依赖转录与 `data.sqlite` 启发式；Grok 未公开的 protobuf/SQLite 格式可能随 CLI 版本变化。
 
 #### OpenClaude CLI
 
@@ -777,7 +821,7 @@ code --install-extension thinkdream.cli-agent-sessions
 **从 VSIX 安装**
 
 ```bash
-code --install-extension cli-agent-sessions-0.5.6.vsix
+code --install-extension cli-agent-sessions-0.5.7.vsix
 ```
 
 **从源码构建**
@@ -785,7 +829,7 @@ code --install-extension cli-agent-sessions-0.5.6.vsix
 ```bash
 pnpm install
 pnpm package
-code --install-extension cli-agent-sessions-0.5.6.vsix
+code --install-extension cli-agent-sessions-0.5.7.vsix
 ```
 
 ### 快速开始
@@ -882,6 +926,9 @@ code --install-extension cli-agent-sessions-0.5.6.vsix
 | `cliAgents.cursor.binaryPath` | `cursor-agent` | Cursor CLI 命令或绝对可执行文件路径（统一安装脚本同时提供 `agent`） |
 | `cliAgents.cursor.dataDir` | `""` | 覆盖 Cursor CLI 数据目录（默认 `~/.cursor`，或 `$CURSOR_CONFIG_DIR`、`$XDG_CONFIG_HOME/cursor`；目录下包含 `chats/` 与 `projects/`） |
 | `cliAgents.cursor.extraArgs` | `[]` | 恢复/启动 Cursor CLI 时追加参数 |
+| `cliAgents.grok.binaryPath` | `grok` | Grok CLI 命令或绝对可执行文件路径 |
+| `cliAgents.grok.dataDir` | `""` | 覆盖 Grok 主目录（默认 `~/.grok`，或 `$GROK_HOME`；其下包含 `sessions/`、`agent-host/` 与 `config.toml`） |
+| `cliAgents.grok.extraArgs` | `[]` | 恢复/启动 Grok CLI 时追加参数 |
 | `cliAgents.maxSessionsPerProject` | `50` | 每个项目展示的会话数；搜索始终覆盖全部 |
 | `cliAgents.workspace.autoExpand` | `true` | 当前工作区的历史项目置顶并自动展开 |
 | `cliAgents.openFolder.defaultTarget` | `newWindow` | 主「打开项目目录」命令的行为：`newWindow` / `currentWindow` |
@@ -910,9 +957,10 @@ code --install-extension cli-agent-sessions-0.5.6.vsix
 - 读取 Codex `state_*.sqlite` 依赖扩展宿主暴露 `node:sqlite`；不可用时回退到 rollout JSONL 扫描
 - 读取 OpenCode SQLite 同样依赖 `node:sqlite`；不可用时只能列出旧版 JSON `storage/` 中的会话。OpenCode v1 的 fork 不记录父会话 ID，无法自动关联
 - 读取 Cursor CLI 聊天存储（`store.db`）同样依赖 `node:sqlite`；不可用时只列出 `~/.cursor/projects/**/agent-transcripts/**/*.jsonl` 转录。仅转录的 Cursor 会话不含工具结果与思考过程，未记录 `Workspace Path` 时项目路径由编码后的目录名解码得到；旧版 `.txt` / `.json` 转录不读取，Cursor 未公开的 Blob 格式也可能随 CLI 版本变化
+- 读取 Grok CLI 2.0 agent-host 存储（`session.sqlite`）同样依赖 `node:sqlite`；不可用时 2.0 会话仍从 `meta.json` 列出，并在存在 `agent-transcripts` JSONL 时回退读取。Grok 1.x `chat_history.jsonl` 没有逐条消息时间戳；2.0 子代理识别依赖 `subagents/*.jsonl` 转录与 `data.sqlite` 启发式；两套 Grok 布局均为演进中的内部格式，CLI 升级后可能需要更新适配器
 - 删除 Codex 会话时若数据库被占用，`threads` 行可能残留；rollout 文件仍会被删除
 - 超大转录会完整流式读取，但详情页只渲染最近 `cliAgents.transcript.maxEvents` 条事件
-- Antigravity、Copilot、Cursor CLI、Kimi Code、OpenCode、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
+- Antigravity、Copilot、Cursor CLI、Grok CLI、Kimi Code、OpenCode、TRAE 的本地格式仍在演进；当前解析兼容常见的新旧结构，但未来 CLI 版本可能需要更新适配器
 - MiniMax Code 的本地会话格式没有官方文档；适配器面向当前 v2 SQLite 索引与 `messages.jsonl` 布局，格式变化时可能需要更新
 - TRAE 的压缩 `.jsonl.zst` rollout 不解析；仍可在终端恢复该会话
 - 手动移动 Claude 项目目录并重命名编码目录后，扩展会优先使用实际存在的路径，刷新即可识别新位置；但路径含连字符时，编码目录名的解码仍有歧义，所有候选路径都不存在时会提示选择工作目录

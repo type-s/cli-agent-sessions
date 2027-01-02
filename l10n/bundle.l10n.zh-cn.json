@@ -230,5 +230,7 @@
   "This removes the local session transcript and any subagent files.": "将删除本地会话转录及子代理文件。",
   "Opening the project in a new window and resuming the session…": "正在新窗口中打开项目并恢复会话…",
   "Failed to resume the handed-off session: {0}": "恢复交接的会话失败：{0}",
-  "Cursor CLI SQLite storage requires the node:sqlite runtime.": "Cursor CLI 的 SQLite 存储需要 node:sqlite 运行时。"
+  "Cursor CLI SQLite storage requires the node:sqlite runtime.": "Cursor CLI 的 SQLite 存储需要 node:sqlite 运行时。",
+  "Grok CLI SQLite storage requires the node:sqlite runtime.": "Grok CLI 的 SQLite 存储需要 node:sqlite 运行时。",
+  "Sandbox profiles": "沙箱配置"
 }

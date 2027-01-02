@@ -1,8 +1,8 @@
 {
   "name": "cli-agent-sessions",
   "displayName": "CLI Agent Sessions",
-  "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、Cursor CLI、OpenClaude、OpenCode、Qoder、Kimi Code、MiniMax Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
-  "version": "0.5.6",
+  "description": "Session manager for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Cursor CLI, Grok CLI, OpenClaude, OpenCode, Qoder, Kimi Code, MiniMax Code and TRAE in VS Code. 在 VS Code 侧边栏统一管理 Claude Code、Codex、Antigravity、Copilot、Cursor CLI、Grok CLI、OpenClaude、OpenCode、Qoder、Kimi Code、MiniMax Code 与 TRAE 的历史会话，一键恢复并支持会话目录转移与项目历史导入导出。",
+  "version": "0.5.7",
   "publisher": "thinkdream",
   "license": "MIT",
   "repository": {
@@ -41,6 +41,10 @@
     "cursor-cli",
     "cursor-agent",
     "cursor-sessions",
+    "grok",
+    "grok-cli",
+    "grok-build",
+    "grok-sessions",
     "openclaude",
     "opencode",
     "opencode-cli",
@@ -688,6 +692,27 @@
           },
           "default": [],
           "markdownDescription": "%config.cursor.extraArgs.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.grok.binaryPath": {
+          "type": "string",
+          "default": "grok",
+          "markdownDescription": "%config.grok.binaryPath.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.grok.dataDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.grok.dataDir.markdownDescription%",
+          "scope": "machine-overridable"
+        },
+        "cliAgents.grok.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.grok.extraArgs.markdownDescription%",
           "scope": "machine-overridable"
         },
         "cliAgents.maxSessionsPerProject": {

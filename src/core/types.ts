@@ -7,6 +7,7 @@ export type AgentId =
   | 'antigravity'
   | 'copilot'
   | 'cursor'
+  | 'grok'
   | 'openclaude'
   | 'qoder'
   | 'kimi'

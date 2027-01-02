@@ -108,7 +108,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const collectWatchTargets = (): WatchTarget[] => {
     const targets: WatchTarget[] = [];
     const watchData = (agentId: 'claude' | 'codex' | 'antigravity' | 'copilot' |
-      'cursor' | 'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax' | 'opencode', patterns: string[]): void => {
+      'cursor' | 'grok' | 'openclaude' | 'qoder' | 'kimi' | 'trae' | 'minimax' | 'opencode', patterns: string[]): void => {
       const opts = service.optionsFor(agentId);
       const dir = service.adapterFor(agentId).dataDir(opts);
       targets.push({ base: dir, patterns });
@@ -122,6 +122,17 @@ export function activate(context: vscode.ExtensionContext): void {
       'chats/*/*/store.db*',
       'chats/*/*/meta.json',
       'projects/*/agent-transcripts/**/*.jsonl',
+    ]);
+    watchData('grok', [
+      'sessions/*/*/summary.json',
+      'sessions/*/*/chat_history.jsonl',
+      'sessions/*/*/updates.jsonl',
+      'agent-host/sessions/*/meta.json',
+      'agent-host/sessions/*/session.sqlite*',
+      'agent-host/projects/*/agent-transcripts/**/*.jsonl',
+      'agent-host-daemon/sessions/*/meta.json',
+      'agent-host-daemon/sessions/*/session.sqlite*',
+      'agent-host-daemon/projects/*/agent-transcripts/**/*.jsonl',
     ]);
     watchData('openclaude', ['**/*.jsonl']);
     watchData('qoder', ['**/*.jsonl']);
